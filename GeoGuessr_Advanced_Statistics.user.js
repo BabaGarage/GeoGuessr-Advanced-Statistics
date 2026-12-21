@@ -271,7 +271,7 @@ const damageSummary = (rows) => {
     }
     differences.sort((a, b) => a - b);
     const median = n ? (differences[Math.floor((n - 1) / 2)] + differences[Math.floor(n / 2)]) / 2 : null;
-    const eligible = n >= 10 && n >= .8 * rows.length;
+    const eligible = n >= 10;
     const adjusted = eligible ? balance / (n + 5) : null;
     // Keep a country out of the cards if a single duel determines its sign.
     const stable = eligible && games.size > 1 && [...games.values()].every(value =>
@@ -2531,7 +2531,7 @@ const MODAL_HTML = `
           <article class="country-method-step"><b>Country &amp; Rounds</b><p>Country is where the round took place. Rounds counts up to 30 recent rounds there, including those missing damage data. Overall combines all modes. A single mode uses only its own rounds.</p></article>
           <article class="country-method-step"><b>Dealt &amp; Taken</b><p>Dealt is the average damage you deal per round. Taken is the average HP you lose. Both use rounds with recorded damage.</p></article>
           <article class="country-method-step"><b>HP ±</b><p>Your average damage difference per round, calculated as Dealt minus Taken before rounding. For example, 300 HP dealt and 200 HP taken gives you +100 HP per round.</p></article>
-          <article class="country-method-step"><b>Adj HP</b><p>Adj HP is the average HP difference after adding five zero-damage rounds. This brings small samples closer to zero. It requires damage data for at least 10 rounds and at least 80% of that country’s rounds.</p></article>
+          <article class="country-method-step"><b>Adj HP</b><p>Adj HP is the average HP difference after adding five zero-damage rounds. This brings small samples closer to zero. It requires damage data for at least 10 rounds in that country.</p></article>
         </div>
         <div class="country-method-formula">Adj HP = HP ± × N / (N + 5), where N is the number of rounds with recorded damage.</div>
         <p class="country-method-note">A dash means there isn’t enough data. The strongest and weakest lists rank countries by Adj HP and only include results that keep the same sign when any one duel is removed.</p>

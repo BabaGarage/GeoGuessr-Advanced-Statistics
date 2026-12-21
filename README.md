@@ -233,7 +233,7 @@ For each country the script takes up to the **30 most recent rounds** played the
 
 Rules:
 
-- `Adj HP` is shown only if damage is known for at least **10 rounds** and at least **80%** of the country's rounds.
+- `Adj HP` is shown only if damage is known for at least **10 rounds** in that country.
 - A dash in the table means there is not enough data.
 - Damage includes match multipliers.
 - **Strongest** and **Toughest** include only countries whose sign stays the same when any single duel is removed, so one game cannot decide on its own whether a country is strong or weak.
@@ -354,7 +354,7 @@ Round data for older games is fetched in the background. Wait until `Updating du
 A temporary network error or rate limit. The script retries automatically, or press **Refresh**.
 
 **A country shows a dash in Countries.**
-There aren't enough rounds with damage data (at least 10, and at least 80% of that country's rounds).
+There aren't enough rounds with damage data (at least 10 in that country).
 
 **Why is a player I've met several times missing from Rivals?**
 Players appear after 4 ranked duels in the selected mode. In Moving, No move and NMPZ, games are counted separately.
