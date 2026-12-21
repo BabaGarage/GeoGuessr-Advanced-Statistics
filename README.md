@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [GitHub repository](https://github.com/BabaGarage/GeoGuessr-Advanced-Statistics)
 
-![version](https://img.shields.io/badge/version-1.0.0-8761f5)
+![version](https://img.shields.io/badge/version-1.0.2-8761f5)
 ![license](https://img.shields.io/badge/license-MIT-dcff70)
 ![userscript](https://img.shields.io/badge/userscript-Tampermonkey-211437)
 
@@ -44,7 +44,7 @@ Your whole history is stored **locally in your browser** (IndexedDB). The script
 | **Progress** | Current rating, 30-day change, best rating and four "form" indicators: 4.5k+ guess rate, average guess time, share of rounds you guessed first, average guess score |
 | **History** | Interactive daily chart of rating and the other metrics, with a period filter |
 | **Activity** | Yearly activity calendar, games per month, longest streak, busiest day, weekday distribution |
-| **Countries** | Damage-based (HP) results per country, lists of your strongest and toughest countries |
+| **Countries** | Score-based country rankings and actual damage per round, lists of your strongest and toughest countries |
 | **Rivals** | Frequent opponents: games played, win–loss record, total rating change against each |
 | **Teams** | Team duels: most frequent teammate, per-partner statistics, ELO chart |
 
@@ -153,11 +153,11 @@ How much and when you play.
 
 ### Countries
 
-Per-country analysis for **solo duels** (team duels are excluded). It is based on damage (HP) in rounds, not only on points.
+Per-country analysis for **solo duels** (team duels are excluded). Rankings use score differences before multipliers.
 
-- **Performance by country** table with columns `Country`, `Dealt`, `Taken`, `HP ±`, `Adj HP`, `Avg score`, `Rounds`. Click a header to sort; use the search box to filter by country. Hover a row for details (duels, rounds with damage data, median and adjusted HP).
-- **Strongest countries** and **Toughest countries** — up to five countries with the best and worst `Adj HP`.
-- **Summary:** number of countries, rounds analysed, and share of rounds that have damage data.
+- **Performance by country** table with columns `Country`, `Dealt`, `Taken`, `HP ±`, `Adj pts`, `Avg score`, `Rounds`. Click a header to sort; use the search box to filter by country. Hover a row for details (duels, rounds with damage data, rounds with both scores).
+- **Strongest countries** and **Toughest countries** — up to five countries with the best and worst `Adj pts`.
+- **Summary:** number of countries and rounds analysed.
 - The **How rating works** button opens a dialog describing the method (see [Countries method](#countries-method)).
 
 > ![Countries](docs/images/countries.png)
@@ -227,13 +227,13 @@ For each country the script takes up to the **30 most recent rounds** played the
 | **Dealt** | Average damage you deal per round |
 | **Taken** | Average damage you take per round |
 | **HP ±** | Dealt − Taken (before rounding). E.g. 300 dealt and 200 taken give +100 HP per round |
-| **Adj HP** | `HP ± × N / (N + 5)`, where N is the number of rounds with known damage. It is a smoothing step: five zero-damage rounds are effectively added, pulling small samples toward zero |
+| **Adj pts** | Sum of raw score differences (your points minus opponent points), divided by `N + 5`. N counts rounds with both scores. Five extra ties smooth small samples. |
 | **Avg score** | Average guess score across rounds with score data |
 | **Rounds** | Number of rounds in the window, including rounds without damage data |
 
 Rules:
 
-- `Adj HP` is shown only if damage is known for at least **10 rounds** in that country.
+- `Adj pts` requires **10 rounds** with both scores. Zero counts as a score. Missing scores are skipped. Updating to 1.0.2 refreshes available older duels in the background.
 - A dash in the table means there is not enough data.
 - Damage includes match multipliers.
 - **Strongest** and **Toughest** include only countries whose sign stays the same when any single duel is removed, so one game cannot decide on its own whether a country is strong or weak.
@@ -248,7 +248,7 @@ The script reads your GeoGuessr activity feed from newest to oldest and download
 
 - time, mode, rating before and after (overall and per mode), result;
 - round metrics: scores, guess times, guess order;
-- per-round country and damage dealt/taken (for the Countries tab);
+- per-round country, both scores and damage dealt/taken (for the Countries tab);
 - the list of opponents (nickname, avatar, border, flag);
 - for team games: partner, opponents, ELO, positions, win streak.
 
@@ -354,7 +354,7 @@ Round data for older games is fetched in the background. Wait until `Updating du
 A temporary network error or rate limit. The script retries automatically, or press **Refresh**.
 
 **A country shows a dash in Countries.**
-There aren't enough rounds with damage data (at least 10 in that country).
+Adj pts needs at least 10 rounds with both scores. Damage columns need recorded damage.
 
 **Why is a player I've met several times missing from Rivals?**
 Players appear after 4 ranked duels in the selected mode. In Moving, No move and NMPZ, games are counted separately.
@@ -409,7 +409,7 @@ Main constants (top of the file):
 | `UNRATED_RETRY_MS` | 6 h | How long a game without a rating is re-checked |
 | `FORM_DAYS` / `FORM_ROUNDS` | 30 / 100 | Form window |
 | `RIVALS_MIN_GAMES` | 4 | Threshold for the opponents list |
-| `METRICS_VERSION` | 10 | Bump it to recalculate old games |
+| `METRICS_VERSION` | 11 | Bump it to recalculate old games |
 | `PLAYER_NAMES_VERSION`, `PROFILE_LOOKUP_VERSION`, `TEAM_*_VERSION` | — | Profile and team data versions |
 
 If you change the format of stored metrics, increase `METRICS_VERSION` and the script will recalculate the history in the background.

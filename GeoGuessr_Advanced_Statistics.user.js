@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoGuessr Advanced Statistics
 // @namespace    http://tampermonkey.net/
-// @version      1.0.0
+// @version      1.0.2
 // @description  Explore your GeoGuessr duel history, ratings, activity, country performance, opponents and teammates.
 // @author       BabaGarage
 // @match        https://www.geoguessr.com/*
@@ -28,7 +28,7 @@ const AUTO_SYNC_INTERVAL_MS = 10 * 60 * 1000;       // background update at most
 const MODAL_SYNC_INTERVAL_MS = 0;                   // opening the modal always checks for new games (one cheap feed request)
 const FOCUS_SYNC_INTERVAL_MS = 2 * 60 * 1000;       // returning to the tab updates if data is older than this
 const UNRATED_RETRY_MS = 6 * 60 * 60 * 1000;        // a fresh game without rating is re-checked for this long
-const METRICS_VERSION = 10;                         // bump to recalculate stored metrics for old games
+const METRICS_VERSION = 11;                         // bump to recalculate stored metrics for old games
 const FORM_DAYS = 30;
 const FORM_ROUNDS = 100;
 const RIVALS_MIN_GAMES = 4;                         // show opponents after more than three rated duels
@@ -254,30 +254,31 @@ const countryDamage = round => {
         ? { dealt: round.damageDealt, taken: round.damageTaken } : null;
 };
 
-const damageSummary = (rows) => {
-    let n = 0, dealt = 0, taken = 0, balance = 0;
-    const differences = [];
-    const games = new Map();
+const countrySummary = rows => {
+    let damageRounds = 0, dealt = 0, taken = 0;
+    let scoredRounds = 0, balance = 0;
+    const duelMargins = new Map();
     for (const row of rows) {
-        const pair = row.damage;
-        if (!pair) continue;
-        n++;
-        dealt += pair.dealt;
-        taken += pair.taken;
-        const delta = pair.dealt - pair.taken;
-        differences.push(delta);
-        balance += delta;
-        games.set(row.id, (games.get(row.id) || 0) + delta);
+        if (row.damage) {
+            damageRounds++;
+            dealt += row.damage.dealt;
+            taken += row.damage.taken;
+        }
+        if (!Number.isFinite(row.score) || !Number.isFinite(row.opponentScore)) continue;
+        const margin = row.score - row.opponentScore;
+        scoredRounds++;
+        balance += margin;
+        duelMargins.set(row.id, (duelMargins.get(row.id) || 0) + margin);
     }
-    differences.sort((a, b) => a - b);
-    const median = n ? (differences[Math.floor((n - 1) / 2)] + differences[Math.floor(n / 2)]) / 2 : null;
-    const eligible = n >= 10;
-    const adjusted = eligible ? balance / (n + 5) : null;
-    // Keep a country out of the cards if a single duel determines its sign.
-    const stable = eligible && games.size > 1 && [...games.values()].every(value =>
-        balance > 0 ? balance - value > 1e-8 : balance - value < -1e-8);
-    return { n, stable, adjusted, median, dealt: n ? dealt / n : null, taken: n ? taken / n : null,
-        net: n ? (dealt - taken) / n : null };
+    const adjustedMargin = scoredRounds >= 10 ? balance / (scoredRounds + 5) : null;
+    const stable = adjustedMargin != null && balance !== 0 && [...duelMargins.values()].every(
+        margin => Math.sign(balance - margin) === Math.sign(balance));
+    return {
+        scoredRounds, damageRounds, adjustedMargin, stable,
+        dealt: damageRounds ? dealt / damageRounds : null,
+        taken: damageRounds ? taken / damageRounds : null,
+        net: damageRounds ? (dealt - taken) / damageRounds : null,
+    };
 };
 
 // Filter by the selected mode first, then take the latest rounds per country.
@@ -302,7 +303,7 @@ const countryWindows = (records, mode, limit) => {
     for (const [code, list] of groups) {
         list.sort((a, b) => b.time - a.time || b.number - a.number);
         const rows = list.slice(0, limit).map(({ round, id }) => ({
-            damage: countryDamage(round), score: round.score, id,
+            damage: countryDamage(round), score: round.score, opponentScore: round.opponentScore, id,
         }));
         countries.push({ code, rows });
     }
@@ -310,10 +311,10 @@ const countryWindows = (records, mode, limit) => {
 };
 
 const measureCountry = ({ code, rows }) => {
-    const summary = damageSummary(rows);
+    const summary = countrySummary(rows);
     const scores = rows.map(row => row.score).filter(score => Number.isFinite(score));
     return {
-        code, ...summary, matchDamage: summary.adjusted,
+        code, ...summary,
         avgScore: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null,
         rounds: rows.length, games: new Set(rows.map(r => r.id)).size,
     };
@@ -501,7 +502,9 @@ const extractGameMetrics = (duel, userId) => {
         const roundMetrics = guessesByRound.get(roundNumber);
         countryRounds.push({
             roundNumber, countryCode, damageTaken, damageDealt,
-            score: scoreForGuess(roundMetrics),
+            score: Number.isFinite(ownResult?.score) ? ownResult.score : scoreForGuess(roundMetrics),
+            opponentScore: opponentTeams.length === 1 && Number.isFinite(opponentRoundResults[0]?.result.score)
+                ? opponentRoundResults[0].result.score : null,
         });
     }
 
@@ -2388,7 +2391,7 @@ const MODAL_HTML = `
                     <th><button type="button" data-country-sort="dealt">Dealt<span></span></button></th>
                     <th><button type="button" data-country-sort="taken">Taken<span></span></button></th>
                     <th><button type="button" data-country-sort="net" title="Weighted damage dealt minus damage taken per round">HP ±<span></span></button></th>
-                    <th><button type="button" data-country-sort="matchDamage">Adj HP<span></span></button></th>
+                    <th><button type="button" data-country-sort="adjustedMargin">Adj pts<span></span></button></th>
                     <th><button type="button" data-country-sort="avgScore">Avg score<span></span></button></th>
                     <th><button type="button" data-country-sort="rounds">Rounds<span></span></button></th>
                   </tr>
@@ -2523,18 +2526,18 @@ const MODAL_HTML = `
     <div class="country-method-frame">
       <section class="country-method-dialog" id="countryMethodDialog" data-el="countryMethodDialog" role="dialog" aria-modal="true" aria-labelledby="countryMethodTitle">
         <div class="country-method-dialog-head">
-          <div><span class="pill pill-large">Solo ranked duels</span><h3 id="countryMethodTitle">How Match HP works</h3></div>
+          <div><span class="pill pill-large">Solo ranked duels</span><h3 id="countryMethodTitle">How country rankings work</h3></div>
           <button class="country-method-close" data-el="countryMethodClose" type="button" aria-label="Close methodology"><span>CLOSE</span></button>
         </div>
-        <p class="country-method-lead">Countries are ranked by Adj HP by default. Positive values mean you deal more damage than you take. Negative values mean you take more. All damage includes match multipliers.</p>
+        <p class="country-method-lead">Countries are ranked by Adj pts by default. Positive values mean you outscore opponents on average. Each round uses the original points before multipliers.</p>
         <div class="country-method-grid">
           <article class="country-method-step"><b>Country &amp; Rounds</b><p>Country is where the round took place. Rounds counts up to 30 recent rounds there, including those missing damage data. Overall combines all modes. A single mode uses only its own rounds.</p></article>
-          <article class="country-method-step"><b>Dealt &amp; Taken</b><p>Dealt is the average damage you deal per round. Taken is the average HP you lose. Both use rounds with recorded damage.</p></article>
+          <article class="country-method-step"><b>Dealt &amp; Taken</b><p>Dealt is the average damage you deal per round. Taken is the average HP you lose. Both use recorded match damage, including multipliers.</p></article>
           <article class="country-method-step"><b>HP ±</b><p>Your average damage difference per round, calculated as Dealt minus Taken before rounding. For example, 300 HP dealt and 200 HP taken gives you +100 HP per round.</p></article>
-          <article class="country-method-step"><b>Adj HP</b><p>Adj HP is the average HP difference after adding five zero-damage rounds. This brings small samples closer to zero. It requires damage data for at least 10 rounds in that country.</p></article>
+          <article class="country-method-step"><b>Adj pts</b><p>Subtract the opponent’s points from yours in each round. At least 10 rounds with both scores are required. Five extra ties pull small samples toward zero.</p></article>
         </div>
-        <div class="country-method-formula">Adj HP = HP ± × N / (N + 5), where N is the number of rounds with recorded damage.</div>
-        <p class="country-method-note">A dash means there isn’t enough data. The strongest and weakest lists rank countries by Adj HP and only include results that keep the same sign when any one duel is removed.</p>
+        <div class="country-method-formula">Adj pts = sum of score differences / (N + 5), where N counts rounds with both scores, including zero scores.</div>
+        <p class="country-method-note">A dash means there isn’t enough data. The strongest and weakest lists rank countries by Adj pts and only include results that keep the same sign when any one duel is removed.</p>
       </section>
     </div>
   </div>
@@ -2591,7 +2594,7 @@ const openModal = () => {
         actPeriod: String(new Date().getFullYear()), // selected calendar year
         actDays: new Map(),    // day key -> day, for the calendar tooltip
         records: [],
-        countrySort: 'matchDamage',
+        countrySort: 'adjustedMargin',
         countrySortAscending: false,
         countryFilter: '',
         countryCache: new Map(),
@@ -3299,11 +3302,11 @@ const openModal = () => {
     };
 
     const countryLabels = {
-        dealt: 'damage dealt', taken: 'damage taken', net: 'net HP', matchDamage: 'adjusted match HP',
+        dealt: 'damage dealt', taken: 'damage taken', net: 'net HP', adjustedMargin: 'adjusted score difference',
         country: 'country name', rounds: 'rounds played', avgScore: 'average score',
     };
     const metricText = (stat, key) => stat[key] == null ? '—' :
-        ['net', 'matchDamage'].includes(key) ? signed(Math.round(stat[key])) : fmt(stat[key]);
+        ['net', 'adjustedMargin'].includes(key) ? signed(Math.round(stat[key])) : fmt(stat[key]);
 
     const buildCountryStats = () => {
         const key = view.mode;
@@ -3318,7 +3321,7 @@ const openModal = () => {
     const renderCountries = () => {
         if (view.tab !== 'countries') return;
         const stats = buildCountryStats();
-        const metric = 'matchDamage';
+        const metric = 'adjustedMargin';
         const key = view.countrySort;
         const up = view.countrySortAscending;
         const count = field => stats.reduce((total, stat) => total + stat[field], 0);
@@ -3336,10 +3339,10 @@ const openModal = () => {
             button.querySelector('span').textContent = active ? (up ? '↑' : '↓') : '';
         }
 
-        const ranked = stats.filter(s => s.matchDamage != null && s.stable)
-            .sort((a, b) => b.matchDamage - a.matchDamage || b.rounds - a.rounds);
-        const best = ranked.filter(s => s.adjusted > 0).slice(0, 5);
-        const worst = ranked.filter(s => s.adjusted < 0).reverse().slice(0, 5);
+        const ranked = stats.filter(s => s.adjustedMargin != null && s.stable)
+            .sort((a, b) => b.adjustedMargin - a.adjustedMargin || b.rounds - a.rounds);
+        const best = ranked.filter(s => s.adjustedMargin > 0).slice(0, 5);
+        const worst = ranked.filter(s => s.adjustedMargin < 0).reverse().slice(0, 5);
         const rankMarkup = (stat, i) => `<div class="country-rank-row">
             <span class="country-rank-number">${i + 1}</span>
             <span class="country-rank-country">${stat.flag}<span>${escapeHtml(stat.name)}</span></span>
@@ -3357,7 +3360,7 @@ const openModal = () => {
             if (x == null || y == null) return Number(x == null) - Number(y == null) || a.name.localeCompare(b.name);
             return (up ? 1 : -1) * (key === 'country' ? x.localeCompare(y) : x - y);
         });
-        el.countryRows.innerHTML = rows.map(s => `<tr title="${s.games} duels · ${s.n} damage rounds · median HP ${s.median == null ? "—" : signed(Math.round(s.median))} · adjusted HP ${s.adjusted == null ? "—" : signed(Math.round(s.adjusted))}">
+        el.countryRows.innerHTML = rows.map(s => `<tr title="${s.games} duels · ${s.damageRounds} damage rounds · ${s.scoredRounds} rounds with both scores">
             <td class="country-name-cell">${s.flag}<span>${escapeHtml(s.name)}</span></td>
             ${['dealt','taken','net',metric,'avgScore'].map(k =>
                 '<td class="' + (metric === k ? 'country-active' : '') + '">' + metricText(s, k) + '</td>').join('')}
