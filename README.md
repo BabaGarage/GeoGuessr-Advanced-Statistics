@@ -76,6 +76,9 @@ The script runs on `https://www.geoguessr.com/*` and uses `@grant none`, so it n
 
 1. Open your profile: <https://www.geoguessr.com/me/profile>.
 2. Click the **STATS** button in the profile's button row (it is added first).
+
+   ![STATS button on the GeoGuessr profile page](docs/images/button.png)
+
 3. On first launch the script downloads the history of your ranked duels. Progress is shown in the top bar, e.g. `120 games downloaded`.
 4. You can close the window while it loads. Unfinished work is saved and resumes next time.
 
