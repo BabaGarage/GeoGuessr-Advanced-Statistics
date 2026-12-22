@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoGuessr Advanced Statistics
 // @namespace    http://tampermonkey.net/
-// @version      1.0.2
+// @version      1.0.3
 // @description  Explore your GeoGuessr duel history, ratings, activity, country performance, opponents and teammates.
 // @author       BabaGarage
 // @match        https://www.geoguessr.com/*
@@ -106,6 +106,18 @@ const fetchPlayerProfile = async (playerId) => {
 };
 
 const profileUser = profile => profile?.user || profile;
+
+// The signed-in profile can show a correction missing from the public user data.
+// In the Ranked Duels widget the first value is current, the second is best.
+const overallRatingFor = profile => {
+    for (const widget of document.querySelectorAll('[class*="widgetInner_"]')) {
+        if (widget.querySelector('select')?.value !== 'all') continue;
+        const current = widget.querySelector('[class*="divisionValue_"] > strong');
+        const rating = Number(current?.textContent.replace(/[\s,.]/g, ''));
+        if (Number.isSafeInteger(rating) && rating > 0) return rating;
+    }
+    return Number(profileUser(profile)?.competitive?.rating);
+};
 
 const playerNickFor = profile => {
     const user = profileUser(profile);
@@ -1047,7 +1059,7 @@ const modeToLabel = mode => {
     }
 };
 
-const buildDaily = (games, mode) => {
+const buildDaily = (games, mode, profileRating = null) => {
     const before = g => mode == 'overall' ? g.ratingBefore : g.modeRatingBefore;
     const after = g => mode == 'overall' ? g.ratingAfter : g.modeRatingAfter;
 
@@ -1104,6 +1116,16 @@ const buildDaily = (games, mode) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const stop = today > lastKey ? today : lastKey;
+
+    // A refund can arrive without a duel. Only the current balance is known.
+    if (mode == 'overall' && Number.isFinite(profileRating) && profileRating > 0 && profileRating !== previousRating) {
+        const key = dayKey(today);
+        const entry = byDay.get(key);
+        if (entry) entry.close = profileRating;
+        else byDay.set(key, { open: previousRating, close: profileRating, games: 0 });
+        monthlyChange = profileRating - (openingRating ?? previousRating);
+        peak = Math.max(peak, profileRating);
+    }
 
     const points = [];
     const meta = new Map();
@@ -3074,7 +3096,7 @@ const openModal = () => {
         // colours
         const levelOf = makeLevelFn(days.map(day => Math.abs(day.change)).filter(v => v > 0));
         const cellAttrs = (day) => {
-            if (! day.games) return '';
+            if (! day.games && !day.change) return '';
             if (! day.change) return ' data-t="f"';
             return ` data-t="${day.change > 0 ? 'u' : 'd'}" data-l="${levelOf(Math.abs(day.change))}"`;
         };
@@ -3197,7 +3219,7 @@ const openModal = () => {
         const winsText = day.winGames ? `${day.wins} / ${day.winGames} wins` : '';
 
         let main, sub;
-        if (! day.games) {
+        if (! day.games && !day.change) {
             main = gamesText;
             sub = '';
         } else {
@@ -3288,7 +3310,7 @@ const openModal = () => {
 
     const countryNameFor = code => {
         try {
-            return new Intl.DisplayNames([navigator.language || 'en'], { type: 'region' }).of(code) || code;
+            return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || code;
         } catch (e) {
             return code;
         }
@@ -3765,7 +3787,19 @@ const openModal = () => {
         }
     };
 
+    const readProfile = async () => {
+        try {
+            return await fetchPlayerProfile(await fetchUserId());
+        } catch (e) {
+            console.warn('[GeoGuessr Advanced Statistics] failed to load profile', e);
+            return null;
+        }
+    };
+    let loadVersion = 0;
     const load = async () => {
+        const version = ++loadVersion;
+        const profilePromise = readProfile();
+        if (version === 1) profilePromise.then(loadIdentity);
         let records;
         try {
             records = await loadGames();
@@ -3783,12 +3817,15 @@ const openModal = () => {
             console.warn('[GeoGuessr Advanced Statistics] failed to load team duels', e);
         }
 
+        const profile = await profilePromise;
+        if (version !== loadVersion || !host.isConnected) return;
+        const profileRating = overallRatingFor(profile);
         view.records = records;
         view.countryCache.clear();
         view.data = {};
         for (const mode of MODES) {
             const games = mode == 'overall' ? records : records.filter(record => record.gameMode == mode);
-            const daily = buildDaily(games, mode);
+            const daily = buildDaily(games, mode, profileRating);
             if (daily) view.data[mode] = { ...daily, form: formWindow(games) };
         }
         if (! view.data.overall) {
@@ -4140,13 +4177,7 @@ const openModal = () => {
     const nickObserver = new ResizeObserver(fitNick);
 
     // Nickname, flag and avatar of the signed-in player
-    const loadIdentity = async () => {
-        let profile = null;
-        try {
-            profile = await fetchPlayerProfile(await fetchUserId());
-        } catch (e) {
-            console.warn('[GeoGuessr Advanced Statistics] failed to load profile', e);
-        }
+    const loadIdentity = profile => {
         if (! host.isConnected) return;
 
         const user = profileUser(profile) || {};
@@ -4197,7 +4228,6 @@ const openModal = () => {
 
     updateStatus();
     load();
-    loadIdentity();
     maybeSync(MODAL_SYNC_INTERVAL_MS);
 };
 
