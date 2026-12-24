@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [GitHub repository](https://github.com/BabaGarage/GeoGuessr-Advanced-Statistics)
 
-![version](https://img.shields.io/badge/version-1.0.3-8761f5)
+![version](https://img.shields.io/badge/version-1.1.0-8761f5)
 ![license](https://img.shields.io/badge/license-MIT-dcff70)
 ![userscript](https://img.shields.io/badge/userscript-Tampermonkey-211437)
 
@@ -24,6 +24,7 @@ Your whole history is stored **locally in your browser** (IndexedDB). The script
   - [Activity](#activity)
   - [Countries](#countries)
   - [Rivals](#rivals)
+  - [Location](#location)
   - [Teams](#teams)
 - [How metrics are calculated](#how-metrics-are-calculated)
 - [Sync and data storage](#sync-and-data-storage)
@@ -46,6 +47,7 @@ Your whole history is stored **locally in your browser** (IndexedDB). The script
 | **Activity** | Yearly activity calendar, games per month, longest streak, busiest day, weekday distribution |
 | **Countries** | Score-based country rankings and actual damage per round, lists of your strongest and toughest countries |
 | **Rivals** | Frequent opponents: games played, win–loss record, total rating change against each |
+| **Location** | Solo ranked rounds, Street View and practice map export |
 | **Teams** | Team duels: most frequent teammate, per-partner statistics, ELO chart |
 
 Also included:
@@ -92,7 +94,7 @@ The script runs on `https://www.geoguessr.com/*` and uses `@grant none`, so it n
 
 At the top of the window:
 
-- **Tabs:** Progress, History, Activity, Countries, Rivals, Teams.
+- **Tabs:** Progress, History, Activity, Countries, Rivals, Location, Teams.
 - **Sync status:** e.g. `Updating duel data · 45 / 300`, or an error message if an update failed (the script retries later).
 - **`⋯` menu:**
   - **Download JPEG** — a shareable image (see [Export and share image](#export-and-share-image)).
@@ -179,6 +181,17 @@ Nicknames, avatars and flags are loaded from public profiles, which may take a w
 
 ---
 
+### Location
+
+Build a practice map from solo ranked duels. The table includes submitted guesses worth zero points and skips rounds where you made no guess.
+
+1. If your history is incomplete, click **Load locations**. You can pause and continue later. The table and export become available once all duels are processed. New duels are added during sync.
+2. Select a mode, one or more countries under **Country**, and an inclusive **Score** range from 0 to 5000. Countries and bounds are saved per profile. **Reset filters** clears both while keeping your mode.
+3. Browse the latest games first, 50 rounds per page. Click country, score or damage headers to sort. **Open ↗** opens the panorama in Google Street View.
+4. Click **Export JSON** and import the file into [Map Making](https://map-making.app/manual/create.html). The file includes all filtered pages without tags. Each panorama uses the view from your lowest scoring matching guess, with the most recent guess winning ties. Rounds without a panorama ID remain in the table and are counted separately from exportable locations.
+
+---
+
 ### Teams
 
 Ranked **team duels** (custom and party games are ignored).
@@ -249,6 +262,7 @@ The script reads your GeoGuessr activity feed from newest to oldest and download
 - time, mode, rating before and after (overall and per mode), result;
 - round metrics: scores, guess times, guess order;
 - per-round country, both scores and damage dealt/taken (for the Countries tab);
+- coordinates and camera settings for Location
 - the list of opponents (nickname, avatar, border, flag);
 - for team games: partner, opponents, ELO, positions, win streak.
 
@@ -373,7 +387,7 @@ Open the browser console (F12) and look for messages prefixed with `[GeoGuessr A
 ## Limitations
 
 - The script is **unofficial** and not affiliated with GeoGuessr. It uses the site's internal APIs, which are undocumented and may change, so some features may stop working after a GeoGuessr update.
-- Only **ranked** duels are counted. Solo statistics (Progress, History, Activity, Countries, Rivals) exclude team games, which are collected separately on the Teams tab.
+- Only **ranked** duels are counted. Solo statistics (Progress, History, Activity, Countries, Rivals, Location) exclude team games, which are collected separately on the Teams tab.
 - Metric accuracy depends on the data the API returns. If a duel lacks the needed fields (damage, guess times), those rounds are skipped in the corresponding calculations.
 - The interface is English only.
 - A modern browser is required (Shadow DOM, IndexedDB, `Intl.Locale` and CSS container units are used, among others).
