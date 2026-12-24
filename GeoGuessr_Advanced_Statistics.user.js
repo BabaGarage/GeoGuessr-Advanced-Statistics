@@ -625,8 +625,14 @@ const knownTimeRange = async (db) => {
 const loadGames = async () => {
     const userId = await fetchUserId();
     const db = await getHistoryDB(userId);
-    const records = await idbRequest(db.transaction('games').objectStore('games').index('timeIndex').getAll());
-    return records.filter(record => record.ratingAfter != null);
+    // Read page progress and games from the same snapshot, including other tabs' commits.
+    const tx = db.transaction(['games', 'meta']);
+    const [records, state] = await Promise.all([
+        idbRequest(tx.objectStore('games').index('timeIndex').getAll()),
+        idbRequest(tx.objectStore('meta').get('sync')),
+    ]);
+    return { userId, records: records.filter(record => record.ratingAfter != null),
+        historyPending: !!state?.jobs.some(job => !job.teamOnly) };
 };
 
 // Team duels (oldest first) and the names/avatars of the partners
@@ -744,13 +750,15 @@ const syncHistory = async (db, userId) => {
         }
     } else {
         // Drop stale "catch-up" jobs left by failed runs; this one covers the same range.
-        state.jobs = state.jobs.filter(job => job.to == null);
+        state.jobs = state.jobs.filter(job => job.to == null || job.retryPage);
         /* Reach back to the last fully successful update (minus the retry window), so a game that
            failed to download or had no rating yet is picked up again even if newer games exist. */
         const coveredTo = state.coveredUntil ? state.coveredUntil - UNRATED_RETRY_MS : null;
         const catchUp = newest ?? newestAny;
         const to = catchUp == null ? coveredTo : coveredTo == null ? catchUp : Math.min(catchUp, coveredTo);
-        state.jobs.unshift({ from: now, to });
+        // Resolve failed pages first so repeated retries cannot accumulate duplicate catch-up jobs.
+        const retries = state.jobs.filter(job => job.retryPage);
+        state.jobs = [...retries, { from: now, to }, ...state.jobs.filter(job => !job.retryPage)];
     }
     // Team duels played before they were tracked: walk the whole feed once.
     if (state.teamScanVersion != TEAM_SCAN_VERSION && ! state.jobs.some(job => job.scan)) {
@@ -759,6 +767,7 @@ const syncHistory = async (db, userId) => {
         else state.jobs.push({ from: now, to: null, scan: true, teamOnly: true });
     }
     await putSyncState(db, state);
+    syncChannel.postMessage('syncing');
 
     let failedDuels = 0;
     const known = new Set(allRecords.filter(record => ! isRetryable(record)).map(record => record.gameId));
@@ -771,6 +780,7 @@ const syncHistory = async (db, userId) => {
         const feed = await fetchFeed(userId, new Date(job.from));
         if (! feed) throw new Error('could not load the activity feed');
 
+        let failedSolo;
         const records = [];
         const teamRecords = [];
         const commit = async () => {
@@ -791,7 +801,9 @@ const syncHistory = async (db, userId) => {
                 try {
                     duel = await fetchDuel(game.gameId);
                 } catch (e) {
-                    // temporary failure: leave this game for the next update instead of aborting everything
+                    // Preserve this page even if later games succeed and move the newest date.
+                    job.retryPage = true;
+                    failedSolo = e;
                     if (++failedDuels >= 3) throw e;
                     continue;
                 }
@@ -830,8 +842,10 @@ const syncHistory = async (db, userId) => {
                 emitSync();
                 await delay(Math.max(0, DUEL_DOWNLOAD_SPACING_MS - (Date.now() - startedAt)));
             }
+            if (failedSolo) throw failedSolo;
+            delete job.retryPage;
         } catch (error) {
-            if (records.length || teamRecords.length) await commit();    // keep what we already downloaded on this page
+            if (failedSolo || records.length || teamRecords.length) await commit();    // keep what we already downloaded on this page
             throw error;
         }
 
@@ -3841,10 +3855,10 @@ const openModal = () => {
     // Location: refresh
     const renderLocation = () => {
         if (view.tab !== 'location' || !view.userId) return;
-        if (sync.running || sync.error) {
+        if (sync.running || sync.error || view.historyPending) {
             el.locationResults.hidden = true;
             el.locationLoader.hidden = false;
-            el.locationLoader.textContent = sync.running ? 'Loading your duel history…' :
+            el.locationLoader.textContent = sync.running || (view.historyPending && !sync.error) ? 'Loading your duel history…' :
                 'Couldn’t update your duel history. Use Refresh to try again.';
             return;
         }
@@ -4250,9 +4264,9 @@ const openModal = () => {
         const version = ++loadVersion;
         const profilePromise = readProfile();
         if (version === 1) profilePromise.then(loadIdentity);
-        let records;
+        let snapshot;
         try {
-            records = await loadGames();
+            snapshot = await loadGames();
         } catch (e) {
             console.error('[GeoGuessr Advanced Statistics] failed to load games', e);
             setState('Couldn\u2019t load your games. Make sure you are logged in and reload the page.');
@@ -4270,8 +4284,8 @@ const openModal = () => {
         const profile = await profilePromise;
         if (version !== loadVersion || !host.isConnected) return;
         const profileRating = overallRatingFor(profile);
-        view.records = records;
-        view.userId = await fetchUserId();
+        const { records, userId, historyPending } = snapshot;
+        Object.assign(view, { records, userId, historyPending });
         view.countryCache.clear();
         view.data = {};
         for (const mode of MODES) {
@@ -4694,7 +4708,7 @@ const openModal = () => {
 
 // Another tab finished updating the shared database
 syncChannel.onmessage = (event) => {
-    if (event.data == 'synced' && activeModal) activeModal.reload();
+    if (activeModal && (event.data == 'synced' || event.data == 'syncing')) activeModal.reload();
 };
 
 /* ------------------------------------------------------------------ *
