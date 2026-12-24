@@ -12,19 +12,9 @@ test('Export uses the complete filtered selection across pages, sorts and modes'
         locationRounds: [i === 0 ? { ...point, score: 0, heading: 45 }
             : i === 51 ? point : { ...point, panoId: 'other' + i }],
     }));
-    let file;
-    const { $, window } = await openStats(t, { games, setup(w) {
-        w.Blob = Blob;
-        w.URL.createObjectURL = blob => { file = blob; return 'blob:locations'; };
-        w.HTMLAnchorElement.prototype.click = () => {};
-    } });
+    const { $, window, download } = await openStats(t, { games });
     $('[data-view=location]').click();
     const bar = await waitFor(() => $('[data-el=locationExport] button')?.parentElement);
-    const download = async () => {
-        file = null;
-        bar.querySelector('button').click();
-        return JSON.parse(await file.text()).customCoordinates;
-    };
     assert.match(bar.textContent, /52 rounds · 51 unique locations/);
     const first = await download();
     assert.equal(first.length, 51);

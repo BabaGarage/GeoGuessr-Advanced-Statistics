@@ -14,17 +14,11 @@ test('An old duel becomes a pinned map after loading and reopening STATS', async
     (await waitFor(() => first.$('[data-el=locationLoader] button'))).click();
     await waitFor(() => !first.$('[data-el=locationResults]').hidden);
 
-    let file;
-    const { $, root } = await openStats(t, { indexedDB: first.indexedDB, setup(w) {
-        w.Blob = Blob;
-        w.URL.createObjectURL = blob => { file = blob; return 'blob:map'; };
-        w.HTMLAnchorElement.prototype.click = () => {};
-    } });
+    const { $, root, download } = await openStats(t, { indexedDB: first.indexedDB });
     $('[data-view=location]').click();
     const link = await waitFor(() => $('[data-el=locationTable] a'));
     assert.equal(new URL(link.href).searchParams.get('pano'), panoId);
-    $('[data-el=locationExport] button').click();
-    assert.deepEqual(JSON.parse(await file.text()).customCoordinates, [{ ...panorama, panoId }]);
+    assert.deepEqual(await download(), [{ ...panorama, panoId }]);
 
     for (const tab of ['teams', 'rivals', 'countries', 'activity', 'history', 'progress', 'location']) {
         $('[data-view=' + tab + ']').click();

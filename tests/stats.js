@@ -59,6 +59,10 @@ async function openStats(t, { games = [], userId = 'me', indexedDB = new IDBFact
     window.navigator.locks = { request: async (name, options, run) => run({ name }) };
     window.document.fonts = { ready: Promise.resolve() };
     window.HTMLCanvasElement.prototype.getContext = noop;
+    let file, filename;
+    window.Blob = Blob;
+    window.URL.createObjectURL = blob => { file = blob; return 'blob:locations'; };
+    window.HTMLAnchorElement.prototype.click = function () { filename = this.download; };
     setup?.(window);
     window.eval(script);
     const open = async () => {
@@ -70,7 +74,13 @@ async function openStats(t, { games = [], userId = 'me', indexedDB = new IDBFact
     };
     const root = await open();
     const $ = selector => root.querySelector(selector);
-    return { window, root, $, open, requests, indexedDB };
+    const download = async () => {
+        file = filename = null;
+        $('[data-el=locationExport] button').click();
+        if (!filename?.endsWith('.json') || !file) throw new Error('Expected a JSON download');
+        return JSON.parse(await file.text()).customCoordinates;
+    };
+    return { window, root, $, open, requests, indexedDB, download };
 }
 
 module.exports = { openStats, game, waitFor };

@@ -6,19 +6,12 @@ const point = { lat: 0, lng: -39, panoId: 'UjV0vIUtL-9Ge5n9MGQzbw', heading: 209
 const round = { ...point, score: 100, countryCode: 'BR', roundNumber: 1 };
 
 async function download(t, games) {
-    let file, filename;
-    const { $ } = await openStats(t, { games, setup(window) {
-        window.Blob = Blob;
-        window.URL.createObjectURL = blob => { file = blob; return 'blob:locations'; };
-        window.HTMLAnchorElement.prototype.click = function () { filename = this.download; };
-    } });
+    const { $, download: save } = await openStats(t, { games });
     $('[data-view=location]').click();
     await waitFor(() => $('[data-el=locationTable] tbody tr'));
     const button = $('[data-el=locationExport] button');
     assert.ok(button, 'Export JSON action is available');
-    button.click();
-    assert.match(filename, /\.json$/);
-    return JSON.parse(await file.text()).customCoordinates;
+    return save();
 }
 
 test('Export JSON preserves pinned Street View and zero values without tags or game data', async t => {
