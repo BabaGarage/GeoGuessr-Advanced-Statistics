@@ -12,7 +12,7 @@ Run `npm ci` and `npm test` with Node.js 24 or 26. Tests exercise STATS with sim
 | 17–19 | Sorting, 50-row pages, repeat visits and 10,000-round history | table, integration |
 | 20–23 | Counts, all-page download, lowest score, camera, tie break, missing ID and absence of tags | selection, export, integration |
 
-## External checks still required
+## External checks
 
-- Open the Brazilian reference in Street View and check that panorama UjV0vIUtL-9Ge5n9MGQzbw faces 209° with pitch 15°.
-- Import the real 52-round sample with one repeated panorama into an empty Map Making map. Check for 51 pinned locations, no tags and preserved heading, pitch and zoom. Exclude the lowest score and verify the other view is used on a fresh import.
+- Verified in Google Maps: the Brazilian reference opened panorama UjV0vIUtL-9Ge5n9MGQzbw at 209° with pitch 15°.
+- Pending authenticated check: import the real 52-round sample with one repeated panorama into an empty Map Making map. Check for 51 pinned locations, no tags and preserved heading, pitch and zoom. Exclude the lowest score and verify the other view is used on a fresh import.
