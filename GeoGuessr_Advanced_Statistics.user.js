@@ -3816,8 +3816,11 @@ const openModal = () => {
     };
 
     const renderLocationExport = rows => {
-        const { points } = prepareLocationExport(rows);
-        el.locationExport.innerHTML = '<button type="button">Export JSON</button>';
+        const { points, missingPanoId } = prepareLocationExport(rows);
+        const count = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's');
+        const summary = count(rows.length, 'round') + ' · ' + count(points.length, 'unique location')
+            + (missingPanoId ? ' · ' + missingPanoId + ' without panorama ID' : '');
+        el.locationExport.innerHTML = '<output>' + summary + '</output> <button type="button">Export JSON</button>';
         const button = el.locationExport.querySelector('button');
         button.disabled = !points.length;
         button.onclick = () => downloadLocationJson(points);
