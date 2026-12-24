@@ -2202,6 +2202,12 @@ em.panel-note { margin-left: .8cqw; }
 
 
 /* ---- Location table styles ---- */
+[data-el="locationTable"] { display: flex; flex-direction: column; min-height: 0; flex: 1; background: var(--cream); color: var(--ink); border-radius: 1.3cqw; padding: .3cqw 1cqw; }
+[data-el="locationTable"] a { color: #5132a3; }
+.location-pages { display: flex; justify-content: center; gap: 1.6cqw; padding: .65cqw; font-size: 1cqw; font-weight: 800; }
+.location-pages button { color: inherit; font: inherit; }
+.location-pages button:disabled { opacity: .4; cursor: default; }
+
 
 
 /* ---- Location export styles ---- */
@@ -3467,11 +3473,74 @@ const openModal = () => {
     const filterLocationRounds = rounds => rounds.filter(row => view.mode === 'overall' || row.gameMode === view.mode);
 
     // Location: table
+    const buildStreetViewUrl = ({ panoId, lat, lng, heading, pitch }) => {
+        if (!panoId) return null;
+        const params = new URLSearchParams({ api: '1', map_action: 'pano', pano: panoId });
+        if (Number.isFinite(lat) && Number.isFinite(lng)) params.set('viewpoint', lat + ',' + lng);
+        if (Number.isFinite(heading)) params.set('heading', heading);
+        if (Number.isFinite(pitch)) params.set('pitch', pitch);
+        return 'https://www.google.com/maps/@?' + params;
+    };
+
+    const locationRow = row => {
+        const url = buildStreetViewUrl(row);
+        return `<tr>
+            <td class="country-name-cell">${flagForCountry(row.countryCode)}${escapeHtml(locationName(row.countryCode))}</td>
+            ${[row.score, row.damageDealt, row.damageTaken].map(n => '<td>' + escapeHtml(n ?? '—') + '</td>').join('')}
+            <td>${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : 'Unavailable'}</td>
+        </tr>`;
+    };
+    const locationColumns = { countryCode: 'Country', score: 'Score', damageDealt: 'Dealt', damageTaken: 'Taken' };
+    const locationNames = new Map();
+    const locationName = code => {
+        if (!locationNames.has(code)) locationNames.set(code, countryNameFor(code || '—'));
+        return locationNames.get(code);
+    };
+    let locationSort = 'time', locationAscending = false;
     const renderLocationTable = rows => {
-        el.locationTable.innerHTML = '<table><tbody>' + rows.slice(0, 50).map(row =>
-            '<tr>' + [row.countryCode, row.score, row.damageDealt, row.damageTaken]
-                .map(value => '<td>' + escapeHtml(value ?? '—') + '</td>').join('') + '</tr>'
-        ).join('') + '</tbody></table>';
+        const sorted = rows.slice().sort((a, b) => {
+            const x = a[locationSort], y = b[locationSort];
+            if (x == null || y == null) return Number(x == null) - Number(y == null);
+            const delta = locationSort === 'countryCode' ? locationName(x).localeCompare(locationName(y)) : x - y;
+            return locationAscending ? delta : -delta;
+        });
+        const headers = Object.entries(locationColumns).map(([key, title]) => {
+            const active = locationSort === key;
+            return `<th><button type="button" class="${active ? 'active' : ''}" data-sort="${key}">
+                ${title}<span>${active ? (locationAscending ? '↑' : '↓') : ''}</span></button></th>`;
+        }).join('');
+        el.locationTable.innerHTML = `<div class="country-scroll"><table class="country-table">
+            <thead><tr>${headers}<th>Street View</th></tr></thead>
+            <tbody></tbody></table></div>
+            <div class="location-pages">
+                <button type="button" aria-label="Previous page">‹ Previous</button>
+                <output></output>
+                <button type="button" aria-label="Next page">Next ›</button>
+            </div>`;
+        const tbody = el.locationTable.querySelector('tbody');
+        const pageSize = 50;
+        const pages = Math.ceil(sorted.length / pageSize);
+        const previous = el.locationTable.querySelector('[aria-label="Previous page"]');
+        const next = el.locationTable.querySelector('[aria-label="Next page"]');
+        const showPage = page => {
+            const start = page * pageSize;
+            tbody.innerHTML = sorted.slice(start, start + pageSize).map(locationRow).join('') ||
+                '<tr><td class="country-empty-row" colspan="5">No matching rounds.</td></tr>';
+            el.locationTable.querySelector('.country-scroll').scrollTop = 0;
+            el.locationTable.querySelector('output').textContent = (pages ? page + 1 : 0) + ' / ' + pages;
+            previous.disabled = !page;
+            next.disabled = page + 1 >= pages;
+            previous.onclick = () => showPage(page - 1);
+            next.onclick = () => showPage(page + 1);
+        };
+        showPage(0);
+        for (const button of el.locationTable.querySelectorAll('[data-sort]')) {
+            button.onclick = () => {
+                locationAscending = locationSort !== button.dataset.sort || !locationAscending;
+                locationSort = button.dataset.sort;
+                renderLocationTable(rows);
+            };
+        }
     };
 
     // Location: export
