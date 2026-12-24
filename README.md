@@ -45,7 +45,7 @@ Your whole history is stored **locally in your browser** (IndexedDB). The script
 | **Progress** | Current rating, 30-day change, best rating and four "form" indicators: 4.5k+ guess rate, average guess time, share of rounds you guessed first, average guess score |
 | **History** | Interactive daily chart of rating and the other metrics, with a period filter |
 | **Activity** | Yearly activity calendar, games per month, longest streak, busiest day, weekday distribution |
-| **Countries** | Score-based country rankings and actual damage per round, lists of your strongest and toughest countries |
+| **Countries** | Training priority by country, actual damage per round, lists of your strongest and toughest countries |
 | **Rivals** | Frequent opponents: games played, win–loss record, total rating change against each |
 | **⋯ → Locations** | Solo ranked rounds, Street View and practice map export |
 | **Teams** | Team duels: most frequent teammate, per-partner statistics, ELO chart |
@@ -156,11 +156,11 @@ How much and when you play.
 
 ### Countries
 
-Per-country analysis for **solo duels** (team duels are excluded). Rankings use score differences before multipliers.
+Per-country analysis for **solo duels** (team duels are excluded). Countries are ranked by **training priority**: how far a country pulls you below or above your usual level, weighted by how often it appears.
 
-- **Performance by country** table with columns `Country`, `Dealt`, `Taken`, `HP ±`, `Adj pts`, `Avg score`, `Rounds`. Click a header to sort; use the search box to filter by country. Hover a row for details (duels, rounds with damage data, rounds with both scores).
-- **Strongest countries** and **Toughest countries** — up to five countries with the best and worst `Adj pts`.
-- **Summary:** number of countries and rounds analysed.
+- **Performance by country** table with columns `Country`, `Dealt`, `Taken`, `HP ±`, `Priority`, `Avg score`, `Rounds`. Click a header to sort; use the search box to filter by country. Hover a row for details (duels, rounds with damage data, rounds with both scores).
+- **Strongest countries** and **Toughest countries** — up to five countries with the highest positive and lowest negative `Priority`. `low data` marks fewer than 30 rounds.
+- **Summary:** number of countries, rounds in the window and the date of the oldest one.
 - The **How rating works** button opens a dialog describing the method (see [Countries method](#countries-method)).
 
 > ![Countries](docs/images/countries.png)
@@ -236,23 +236,47 @@ The Progress cards are computed from rounds in the **last 30 days**. If fewer th
 
 ### Countries method
 
-For each country the script takes up to the **30 most recent rounds** played there (in the selected mode; Overall combines all modes).
+#### Round window
+
+All countries and columns use one window in the selected mode (Overall combines all modes):
+
+- the **latest 5,000 rounds**;
+- rounds older than a year are left out only if at least **2,000** newer ones remain;
+- with fewer rounds, everything available is used.
+
+The window is measured in rounds, so it suits players with any playing pace.
+
+#### Columns
 
 | Column | Meaning |
 |---|---|
 | **Dealt** | Average damage you deal per round |
 | **Taken** | Average damage you take per round |
 | **HP ±** | Dealt − Taken (before rounding). E.g. 300 dealt and 200 taken give +100 HP per round |
-| **Adj pts** | Sum of raw score differences (your points minus opponent points), divided by `N + 5`. N counts rounds with both scores. Five extra ties smooth small samples. |
+| **Priority** | Points above or below your usual level due to this country, per 100 rounds |
 | **Avg score** | Average guess score across rounds with score data |
-| **Rounds** | Number of rounds in the window, including rounds without damage data |
+| **Rounds** | Number of the country’s rounds in the window, including rounds without damage data |
+
+#### How Priority is calculated
+
+```
+Priority = Σ(m − μ) / (n + 15) × (n / N) × 100
+```
+
+- `m` — your points minus the opponent’s in a round, before multipliers;
+- `μ` — average `m` across all countries in the window;
+- `n` — number of such rounds in the country;
+- `N` — number of such rounds in all countries.
+
+A negative value means you play below your usual level there: the lower it is, the more worth training. The extra 15 keep a few rounds from dominating.
 
 Rules:
 
-- `Adj pts` requires **10 rounds** with both scores. Zero counts as a score. Missing scores are skipped. Updating to 1.0.2 refreshes available older duels in the background.
-- A dash in the table means there is not enough data.
-- Damage includes match multipliers.
-- **Strongest** and **Toughest** include only countries whose sign stays the same when any single duel is removed, so one game cannot decide on its own whether a country is strong or weak.
+- Rounds with both scores count. Zero counts as a score.
+- Duels where the opponent never guessed are left out of `Priority`.
+- A country needs at least **10 rounds**, otherwise the table shows a dash.
+- `Priority` measures game points, not HP or rating.
+- Damage in `Dealt`, `Taken` and `HP ±` includes match multipliers.
 
 ---
 
@@ -371,7 +395,7 @@ Round data for older games is fetched in the background. Wait until `Updating du
 A temporary network error or rate limit. The script retries automatically, or press **Refresh**.
 
 **A country shows a dash in Countries.**
-Adj pts needs at least 10 rounds with both scores. Damage columns need recorded damage.
+`Priority` needs at least 10 rounds with both scores in the country within the window. Damage columns need recorded damage.
 
 **Why is a player I've met several times missing from Rivals?**
 Players appear after 4 ranked duels in the selected mode. In Moving, No move and NMPZ, games are counted separately.
