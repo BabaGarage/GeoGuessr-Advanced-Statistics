@@ -9,7 +9,7 @@ const duel = {
 
 async function showLoader(stats) {
     stats.$('[data-el=openLocation]').click();
-    await waitFor(() => stats.$('[data-el=locationLoader]').textContent.includes('games processed'));
+    await waitFor(() => stats.$('[data-el=locationLoader] button'));
     const button = stats.$('[data-el=locationLoader] button');
     assert.ok(button);
     return button;
@@ -21,6 +21,7 @@ test('Load locations only requests unprocessed games and exposes results when co
     });
     const button = await showLoader(stats);
     assert.equal(button.textContent, 'Load locations');
+    assert.match(button.parentElement.textContent, /1 duel available to download/);
     button.click();
     await waitFor(() => !stats.$('[data-el=locationResults]').hidden);
     assert.match(stats.$('[data-el=locationTable]').textContent, /321/);
@@ -35,14 +36,22 @@ test('Pause retains completed work across reload, including a duel without guess
     (await showLoader(stats)).click();
     const button = () => stats.$('[data-el=locationLoader] button');
     await waitFor(() => stats.requests.some(r => r.endsWith('/duels/old')));
+    const bar = () => stats.$('[data-el=locationLoader] progress');
+    assert.equal(bar()?.max, 2);
+    assert.equal(bar().value, 0);
     assert.equal(button().textContent, 'Pause');
     button().click();
     await waitFor(() => button().textContent === 'Resume' && !button().disabled);
     assert.match(stats.$('[data-el=locationLoader]').textContent, /1 \/ 2/);
     assert.equal(stats.$('[data-el=locationResults]').hidden, true);
 
-    const next = await openStats(t, { indexedDB: stats.indexedDB, duels: { game: duel } });
-    (await showLoader(next)).click();
+    assert.equal(bar().value, 1);
+    const next = await openStats(t, { indexedDB: stats.indexedDB, duels: { game: duel },
+        setup: w => Object.assign(w.localStorage, stats.window.localStorage) });
+    const resume = await showLoader(next);
+    assert.equal(resume.textContent, 'Resume');
+    assert.equal(next.$('progress').value, 1);
+    resume.click();
     await waitFor(() => !next.$('[data-el=locationResults]').hidden);
     assert.equal(next.requests.some(r => r.endsWith('/duels/old')), false);
     assert.match(next.$('[data-el=locationTable]').textContent, /321/);
@@ -59,6 +68,7 @@ test('An unavailable duel keeps results locked until retry succeeds', async t =>
     await waitFor(() => button().textContent === 'Retry');
     assert.match(stats.$('[data-el=locationLoader]').textContent, /1 \/ 2/);
     assert.equal(stats.$('[data-el=locationResults]').hidden, true);
+    assert.equal(stats.$('progress').value, 1);
     duels.game = duel;
     button().click();
     await waitFor(() => !stats.$('[data-el=locationResults]').hidden);
@@ -75,7 +85,7 @@ test('Missing guesses in an incomplete replay require a retry, unlike an explici
     assert.equal(stats.$('[data-el=locationResults]').hidden, true);
 });
 
-test('Reopening Location during a download keeps the last completed count', async t => {
+test('Reopening Locations during a download keeps the last completed count', async t => {
     const stats = await openStats(t, {
         games: [game({ gameId: 'old', time: new Date(2023, 0) }), game()],
         duels: { old: duel, game: duel },

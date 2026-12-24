@@ -1,4 +1,4 @@
-# Location verification
+# Locations verification
 
 Run `npm ci` and `npm test` with Node.js 24 or 26. Tests exercise STATS with simulated GeoGuessr responses and browser storage. The rows below map [Issue #1](https://github.com/BabaGarage/GeoGuessr-Advanced-Statistics/issues/1) to the test suites.
 
@@ -8,7 +8,7 @@ Run `npm ci` and `npm test` with Node.js 24 or 26. Tests exercise STATS with sim
 | 2–5 | Old history, progress, pause, reopen, retry and locked results | loader, integration |
 | 6 | Automatic sync without duplicate requests | sync |
 | 7–9 | Latest first, round columns and original Street View URL | table, core, integration |
-| 11–16 | Shared mode, country search and selection, inclusive score bounds, combined selection, persistence and reset | filters, selection |
+| 11–16 | Independent Locations mode, country search and selection, inclusive score bounds, combined selection, persistence and reset | filters, selection |
 | 17–19 | Sorting, 50-row pages, repeat visits and 10,000-round history | table, integration |
 | 20–23 | Counts, all-page download, lowest score, camera, tie break, missing ID and absence of tags | selection, export, integration |
 

@@ -9,7 +9,7 @@ const show = async (t, games) => {
     return $('[data-el=locationTable]');
 };
 
-test('Location lists latest duels first and opens the original Street View camera', async t => {
+test('The Locations table lists latest duels first and opens the original Street View camera', async t => {
     const table = await show(t, [
         game({ time: new Date(2023, 10, 4), locationRounds: [{ countryCode: 'CA', score: 100 }] }),
         game({ gameId: 'new', time: new Date(2024, 1, 23), locationRounds: [{ countryCode: 'BR', score: 4277, damageDealt: 371, damageTaken: 0,

@@ -2,13 +2,13 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { openStats, game, waitFor } = require('./stats');
 
-test('Location opens from More actions and hides results for unprocessed rated games', async t => {
+test('Locations opens from More actions and hides results for unprocessed rated games', async t => {
     const { $ } = await openStats(t, { games: [game()] });
     assert.equal($('[data-view=location]'), null);
     $('[data-view=rivals]').click();
     $('[data-el=more]').click();
     const button = $('[data-el=actionMenu] [data-el=openLocation]');
-    assert.equal(button?.textContent, 'Location');
+    assert.equal(button?.textContent, 'Locations');
     button.click();
     assert.equal($('[data-el=actionMenu]').hidden, true);
     assert.equal($('dialog[data-el=locationView]').open, true);
@@ -16,7 +16,13 @@ test('Location opens from More actions and hides results for unprocessed rated g
     assert.equal($('[data-el=locationView]').open, false);
     assert.equal($('[data-el=rivalsView]').hidden, false);
     button.click();
-    await waitFor(() => $('[data-el=locationLoader]').textContent.includes('0 / 1'));
+    const intro = await waitFor(() => $('[data-el=locationLoader] button')?.parentElement);
+    assert.match(intro.textContent, /Explore your locations/);
+    assert.match(intro.textContent, /perfect 5Ks/);
+    assert.match(intro.textContent, /country, game mode, and score/);
+    assert.match(intro.textContent, /JSON.*Map Making/);
+    assert.match(intro.textContent, /1 duel available to download/);
+    assert.equal(intro.querySelector('progress'), null);
     assert.equal($('[data-el=locationResults]').hidden, true);
 });
 

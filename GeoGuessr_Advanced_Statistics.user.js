@@ -62,7 +62,7 @@ const fetchJSON = async (url, retryDelay = 10000, maxRetries = 8) => {
         let response = null;
         try {
             response = await fetch(url, { credentials: 'include' });
-        } catch (e) {
+        } catch {
             // GeoGuessr's 429 responses often lack CORS headers, so a rate limit can look like a network error.
         }
         if (response && response.ok) return response.json();
@@ -168,7 +168,7 @@ const collectFeedGames = (feed) => {
     };
     for (const entry of feed.entries || []) {
         let payload;
-        try { payload = JSON.parse(entry.payload); } catch (e) { continue; }
+        try { payload = JSON.parse(entry.payload); } catch { continue; }
         if (entry.type == 7) {                 // a list of duels
             for (const game of payload) if (game.type == 6) add(game.payload, game.time);
         } else if (entry.type == 6) {          // a single duel
@@ -188,7 +188,7 @@ const collectTeamFeedGames = (feed) => {
     };
     for (const entry of feed.entries || []) {
         let payload;
-        try { payload = JSON.parse(entry.payload); } catch (e) { continue; }
+        try { payload = JSON.parse(entry.payload); } catch { continue; }
         if (entry.type == 7) {
             for (const game of payload) if (game.type == 6) add(game.payload, game.time);
         } else if (entry.type == 6) {
@@ -984,7 +984,7 @@ const syncHistory = async (db, userId) => {
     if (nameQueue.length) {
         const namesTx = db.transaction('games', 'readwrite');
         for (const game of allGamesForNames) {
-            if (nameQueue.some(([id, target]) => target.games.has(game))) namesTx.objectStore('games').put(game);
+            if (nameQueue.some(([, target]) => target.games.has(game))) namesTx.objectStore('games').put(game);
         }
         await idbDone(namesTx);
     }
@@ -1191,7 +1191,7 @@ const WEEK_START = (() => {
         const locale = new Intl.Locale(navigator.language);
         const info = locale.getWeekInfo ? locale.getWeekInfo() : locale.weekInfo;
         if (info && info.firstDay) return info.firstDay % 7;
-    } catch (e) { /* fall through */ }
+    } catch { /* fall through */ }
     return 1;
 })();
 
@@ -1399,7 +1399,7 @@ const printableImage = source => {
         }
         if (right < left) return null;
         return { canvas, left, top, width: right - left + 1, height: bottom - top + 1 };
-    } catch (error) {
+    } catch {
         return null;
     }
 };
@@ -2210,7 +2210,7 @@ em.panel-note { margin-left: .8cqw; }
 .rivals-table-delta.down { color: #d8432a; }
 .rivals-table-delta.flat { color: rgba(33, 20, 55, .5); }
 
-/* ---- Location dialog ---- */
+/* ---- Locations dialog ---- */
 .location-dialog {
     margin: auto; width: min(94vw, 1250px); height: min(86vh, 880px);
     border: 0; border-radius: 24px; background: var(--ink); color: var(--cream);
@@ -2225,16 +2225,35 @@ em.panel-note { margin-left: .8cqw; }
 .location-dialog [data-el="locationFilters"] :is(button, summary) { background: #ffffff20; }
 .location-dialog [data-el="locationFilters"] section { max-height: 52vh; overflow-y: auto; }
 .location-dialog [data-el="locationFilters"] section div { max-height: min(26cqw, 39vh); }
-.location-dialog .state { top: 50%; }
+[data-el="locationLoader"] {
+    margin: auto; width: min(100%, 600px); overflow: auto; padding: 18px;
+    text-align: center; line-height: 1.55; font-size: clamp(14px, 1.35cqw, 17px);
+}
+[data-el="locationLoader"] h3 {
+    font-size: clamp(24px, 3cqw, 38px); line-height: 1.15; font-weight: 900;
+    font-style: italic; letter-spacing: -.03em; text-wrap: balance;
+}
+[data-el="locationLoader"] p { margin: 16px 0; color: #e2d9f5; text-wrap: pretty; }
+[data-el="locationLoader"] strong { display: block; margin-top: 26px; color: var(--lime); }
+[data-el="locationLoader"] small { display: block; margin-top: 14px; color: var(--lilac); }
 
-/* ---- Location loader styles ---- */
+[data-el="locationLoader"] progress {
+    display: block; margin: 20px auto 10px; height: 12px; width: min(100%, 440px);
+    appearance: none; border: 0; border-radius: 12px; overflow: hidden;
+    background: #ffffff24; accent-color: var(--lime);
+}
+[data-el="locationLoader"] progress::-webkit-progress-bar { background: transparent; }
+[data-el="locationLoader"] progress::-webkit-progress-value { background: var(--lime); }
+[data-el="locationLoader"] progress::-moz-progress-bar { background: var(--lime); }
+[data-el="locationLoader"] output { font-weight: 800; font-variant-numeric: tabular-nums; }
 [data-el="locationLoader"] button {
-    display: block; margin: 1cqw auto 0; background: var(--lime); color: var(--ink);
+    display: block; margin: 14px auto 0; background: var(--lime); color: var(--ink);
+    font-size: 14px; height: auto; padding: 12px 24px; border-radius: 30px;
 }
 [data-el="locationLoader"] button:disabled { opacity: .65; }
 
 
-/* ---- Location filter styles ---- */
+/* ---- Locations filter styles ---- */
 [data-el="locationFilters"] {
     display: flex; align-items: center; gap: .75cqw; margin-left: auto;
     font-size: 1cqw; font-weight: 800; color: white;
@@ -2259,13 +2278,12 @@ em.panel-note { margin-left: .8cqw; }
 }
 [data-el="locationFilters"] input[type="number"] { width: 5.3cqw; }
 
-/* ---- Location table styles ---- */
+/* ---- Locations table styles ---- */
 [data-el="locationTable"] { display: flex; flex-direction: column; min-height: 0; flex: 1; background: var(--cream); color: var(--ink); border-radius: 1.3cqw; padding: .3cqw 1cqw; }
 [data-el="locationTable"] tbody tr { position: relative; }
-[data-el="locationTable"] a { color: #5132a3; text-decoration: none; }
+[data-el="locationTable"] a { color: inherit; text-decoration: none; }
 [data-el="locationTable"] a::after { content: ''; position: absolute; inset: 0; border-radius: .8cqw; }
 [data-el="locationTable"] a:focus-visible::after { outline: .2cqw solid #5132a3; outline-offset: -.2cqw; }
-[data-el="locationTable"] tr:hover a { text-decoration: underline; }
 [data-el="locationTable"] tr:hover:not(:has(a)) td { background: transparent; }
 .location-pages { display: flex; justify-content: center; gap: 1.6cqw; padding: .65cqw; font-size: 1cqw; font-weight: 800; }
 .location-pages button { color: inherit; font: inherit; }
@@ -2273,7 +2291,7 @@ em.panel-note { margin-left: .8cqw; }
 
 
 
-/* ---- Location export styles ---- */
+/* ---- Locations export styles ---- */
 [data-el="locationExport"] {
     display: flex; align-items: center; justify-content: space-between; flex: none;
     min-height: 3cqw; font-size: 1cqw; color: white;
@@ -2371,7 +2389,7 @@ const MODAL_HTML = `
         <div class="more-actions">
           <button class="btn soft" data-el="more" type="button" aria-label="More actions" aria-expanded="false" aria-haspopup="menu" aria-controls="actionMenu"><i></i><i></i><i></i></button>
           <div class="action-menu" id="actionMenu" data-el="actionMenu" role="menu" aria-label="Actions" hidden>
-            <button type="button" role="menuitem" data-el="openLocation" aria-haspopup="dialog">Location</button>
+            <button type="button" role="menuitem" data-el="openLocation" aria-haspopup="dialog">Locations</button>
             <button type="button" role="menuitem" data-el="download">Download JPEG</button>
             <button type="button" role="menuitem" data-el="refresh">Refresh</button>
             <button type="button" role="menuitem" data-el="exportDb">Export database</button>
@@ -2642,10 +2660,10 @@ const MODAL_HTML = `
   <dialog class="location-dialog" data-el="locationView" aria-labelledby="locationTitle">
     <div class="location-content">
       <div class="jpeg-head">
-        <h2 id="locationTitle">Location</h2>
-        <button class="jpeg-close" type="button" data-el="locationClose" aria-label="Close Location">✕</button>
+        <h2 id="locationTitle">Locations</h2>
+        <button class="jpeg-close" type="button" data-el="locationClose" aria-label="Close Locations">✕</button>
       </div>
-      <div class="state" data-el="locationLoader">Loading history…</div>
+      <div data-el="locationLoader">Loading history…</div>
       <div data-el="locationResults" hidden>
         <div class="location-controls">
           <div class="modes" data-el="locationModes" hidden></div>
@@ -2719,7 +2737,7 @@ const openModal = () => {
         const sheet = new CSSStyleSheet();
         sheet.replaceSync(MODAL_CSS);
         root.adoptedStyleSheets = [sheet];
-    } catch (e) {
+    } catch {
         const style = document.createElement('style');
         style.textContent = MODAL_CSS;
         root.append(style);
@@ -3005,7 +3023,7 @@ const openModal = () => {
 
     const renderModes = () => {
         const available = MODES.filter(mode => view.data[mode]);
-        for (const node of [el.modes, el.actModes, el.histModes, el.countryModes, el.rivalsModes, el.locationModes]) {
+        for (const node of [el.modes, el.actModes, el.histModes, el.countryModes, el.rivalsModes]) {
             renderSelector(node, 'mode', available, view.mode, modeToLabel);
         }
     };
@@ -3026,7 +3044,6 @@ const openModal = () => {
         setMetric(view.metric);
         renderCountries();
         renderRivals();
-        renderLocation();
     };
 
     const setMetric = (metric) => {
@@ -3441,7 +3458,7 @@ const openModal = () => {
     const countryNameFor = code => {
         try {
             return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || code;
-        } catch (e) {
+        } catch {
             return code;
         }
     };
@@ -3538,10 +3555,10 @@ const openModal = () => {
             : `<span class="rivals-player-link">${content}</span>`;
     };
 
-    // Location: loader
+    // Locations: loader
     let locationLoadState = 'idle';
     const locationActions = {
-        idle: 'Load locations', running: 'Pause', pausing: 'Pausing…', paused: 'Resume', failed: 'Retry',
+        running: 'Pause', pausing: 'Pausing…', paused: 'Resume', failed: 'Retry',
     };
 
     const loadLocationGame = async (db, gameId) => {
@@ -3567,18 +3584,48 @@ const openModal = () => {
     };
 
     const showLocationProgress = (completed, total) => {
-        const label = locationActions[locationLoadState];
-        el.locationLoader.innerHTML = completed + ' / ' + total + ' games processed' +
-            (locationLoadState === 'failed' ? '<br>Could not load all locations.' : '') +
-            '<button class="btn" type="button">' + label + '</button>';
-        el.locationLoader.querySelector('button').disabled = locationLoadState === 'pausing';
+        if (locationLoadState === 'idle') {
+            const remaining = total - completed;
+            el.locationLoader.innerHTML = `
+                <h3>Explore your locations</h3>
+                <p>Revisit every location you've played in Solo Ranked Duels. Find your perfect 5Ks, explore your biggest misses, and discover where you need more practice.</p>
+                <p>Filter locations by country, game mode, and score. Open any round in Google Street View or export your selection as a JSON file to create a custom practice map in Map Making.</p>
+                <strong>${remaining.toLocaleString('en-US')} ${remaining === 1 ? 'duel' : 'duels'} available to download</strong>
+                <button class="btn" type="button">Load locations</button>
+                <small>The initial download may take some time. You can pause and resume it at any moment.</small>`;
+            return;
+        }
+        const loader = el.locationLoader;
+        if (!loader.querySelector('progress')) {
+            loader.innerHTML = `
+                <h3></h3>
+                <progress aria-label="Duels processed"></progress>
+                <output aria-live="off"></output>
+                <button class="btn" type="button"></button>`;
+        }
+        loader.querySelector('h3').textContent = locationLoadState === 'failed' ? 'Could not load all locations'
+            : locationLoadState === 'paused' ? 'Download paused' : 'Loading locations…';
+        const bar = loader.querySelector('progress');
+        bar.max = total;
+        bar.value = completed;
+        loader.querySelector('output').textContent = completed + ' / ' + total + ' duels processed';
+        const button = loader.querySelector('button');
+        button.textContent = locationActions[locationLoadState];
+        button.disabled = locationLoadState === 'pausing';
     };
+
+    const locationDownloadKey = () => 'locationDownload:' + view.userId;
 
     const renderLocationLoader = (games, pending) => {
         // The active queue owns its progress until the final database reload.
         if (locationLoadState === 'running' || locationLoadState === 'pausing') return;
         const total = games.length;
         let completed = total - pending.length;
+        if (locationLoadState === 'idle') {
+            try {
+                if (localStorage.getItem(locationDownloadKey())) locationLoadState = 'paused';
+            } catch { /* Completed duels remain in IndexedDB even without preferences. */ }
+        }
         showLocationProgress(completed, total);
         el.locationLoader.onclick = async event => {
             if (!event.target.closest('button')) return;
@@ -3588,6 +3635,7 @@ const openModal = () => {
                 return;
             }
             locationLoadState = 'running';
+            try { localStorage.setItem(locationDownloadKey(), 'started'); } catch { /* Optional. */ }
             showLocationProgress(completed, total);
             try {
                 const db = await getHistoryDB(view.userId);
@@ -3609,7 +3657,8 @@ const openModal = () => {
         };
     };
 
-    // Location: filters
+    // Locations: filters
+    let locationMode = 'overall';
     const maxLocationScore = 5000;
     const defaultLocationFilters = () => ({ min: 0, max: maxLocationScore, countries: [] });
     let locationFilters = defaultLocationFilters();
@@ -3708,7 +3757,7 @@ const openModal = () => {
     const filterLocationRounds = rounds => {
         restoreLocationFilters();
         const { min, max, countries } = locationFilters;
-        const matching = rounds.filter(row => (view.mode === 'overall' || row.gameMode === view.mode)
+        const matching = rounds.filter(row => (locationMode === 'overall' || row.gameMode === locationMode)
             && Number.isFinite(row.score) && row.score >= min && row.score <= max);
         const counts = new Map();
         for (const row of matching) counts.set(row.countryCode, (counts.get(row.countryCode) || 0) + 1);
@@ -3733,7 +3782,7 @@ const openModal = () => {
         pickerSummary.textContent = countries.length ? 'Country (' + countries.length + ')' : 'Country';
     };
 
-    // Location: table
+    // Locations: table
     const buildStreetViewUrl = ({ panoId, lat, lng, heading, pitch }) => {
         if (!panoId) return null;
         const params = new URLSearchParams({ api: '1', map_action: 'pano', pano: panoId });
@@ -3811,7 +3860,7 @@ const openModal = () => {
         }
     };
 
-    // Location: export
+    // Locations: export
     const prepareLocationExport = rows => {
         const worst = new Map();
         let missingPanoId = 0;
@@ -3849,13 +3898,13 @@ const openModal = () => {
     };
 
 
-    // Location: selection
+    // Locations: selection
     const renderLocationSelection = rows => {
         renderLocationExport(rows);
         renderLocationTable(rows);
     };
 
-    // Location: refresh
+    // Locations: refresh
     const renderLocation = () => {
         if (!el.locationView.open || !view.userId) return;
         if (sync.running || sync.error || view.historyPending) {
@@ -3870,6 +3919,12 @@ const openModal = () => {
         el.locationResults.hidden = pending.length > 0;
         el.locationLoader.hidden = !pending.length;
         if (pending.length) return renderLocationLoader(games, pending);
+        if (games.length) {
+            try { localStorage.removeItem(locationDownloadKey()); } catch { /* Optional. */ }
+        }
+        const modes = MODES.filter(mode => view.data[mode]);
+        if (!modes.includes(locationMode)) locationMode = 'overall';
+        renderSelector(el.locationModes, 'mode', modes, locationMode, modeToLabel);
         const rounds = games.flatMap(({ gameId, gameMode, time, locationRounds }) =>
             locationRounds.map(round => ({ ...round, gameId, gameMode, time })));
         renderLocationSelection(filterLocationRounds(rounds));
@@ -4312,6 +4367,7 @@ const openModal = () => {
         if (! view.chart) createChart();
         if (! view.data[view.mode]) view.mode = 'overall';
         setMode(view.mode);
+        renderLocation();
         updateDownload();
         playIntro();
         renderTeams();
@@ -4343,7 +4399,12 @@ const openModal = () => {
     el.actModes.addEventListener('click', onModeClick);
     el.histModes.addEventListener('click', onModeClick);
     el.countryModes.addEventListener('click', onModeClick);
-    el.locationModes.addEventListener('click', onModeClick);
+    el.locationModes.addEventListener('click', event => {
+        const mode = event.target.closest('button[data-mode]')?.dataset.mode;
+        if (!mode || mode === locationMode) return;
+        locationMode = mode;
+        renderLocation();
+    });
     el.rivalsModes.addEventListener('click', onModeClick);
     el.views.addEventListener('click', (e) => {
         const button = e.target.closest('button[data-view]');
@@ -4561,7 +4622,7 @@ const openModal = () => {
             const blob = await new Promise(resolve => el.preview.toBlob(resolve, 'image/jpeg', .95));
             if (!blob) throw new Error('Empty image');
             saveFile(blob, `geoguessr-${orientation}-${dayKey(new Date())}.jpg`);
-        } catch (error) {
+        } catch {
             el.jpegError.textContent = 'Could not save this image. Please try again.';
         } finally {
             el.saveJpeg.disabled = false;

@@ -1,5 +1,13 @@
 {
   "private": true,
-  "scripts": { "test": "node --test tests/*.test.js" },
-  "devDependencies": { "fake-indexeddb": "6.2.9", "jsdom": "31.3.0" }
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "fake-indexeddb": "6.2.9",
+    "globals": "17.15.1",
+    "jsdom": "31.3.0"
+  }
 }

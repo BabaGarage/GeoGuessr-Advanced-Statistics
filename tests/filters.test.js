@@ -23,7 +23,7 @@ async function filters(t, options) {
     return { $, window, control, enter, count };
 }
 
-test('Two numeric fields without sliders apply inclusive scores alongside the shared mode', async t => {
+test('Two numeric fields without sliders apply inclusive scores alongside the Locations mode', async t => {
     const { $, enter, control, count } = await filters(t);
     assert.equal(count(), 5);
     enter('Maximum score', 2000);
@@ -60,7 +60,7 @@ test('Country picker searches names and counts by mode and score before country 
     assert.equal(count(), 1);
 });
 
-test('Location preferences persist per player and reset leaves the common mode intact', async t => {
+test('Locations preferences persist per player and reset leaves the Locations mode intact', async t => {
     const original = await filters(t);
     original.enter('Minimum score', 500);
     original.$('[data-el=locationFilters] summary').click();
@@ -74,4 +74,19 @@ test('Location preferences persist per player and reset leaves the common mode i
     assert.equal(mine.control('Minimum score').value, '0');
     const other = await filters(t, { setup, userId: 'other' });
     assert.equal(other.count(), 5);
+});
+
+test('Locations and the underlying statistics keep independent game modes', async t => {
+    const { $, count } = await filters(t);
+    $('[data-el=locationModes] [data-mode=NmpzDuels]').click();
+    assert.equal(count(), 3);
+    assert.equal($('[data-el=modes] .active').dataset.mode, 'overall');
+    $('[data-el=locationClose]').click();
+    $('[data-el=modes] [data-mode=StandardDuels]').click();
+    $('[data-el=openLocation]').click();
+    assert.equal($('[data-el=locationModes] .active').dataset.mode, 'NmpzDuels');
+    assert.equal(count(), 3);
+    $('[data-el=locationModes] [data-mode=overall]').click();
+    assert.equal(count(), 5);
+    assert.equal($('[data-el=modes] .active').dataset.mode, 'StandardDuels');
 });

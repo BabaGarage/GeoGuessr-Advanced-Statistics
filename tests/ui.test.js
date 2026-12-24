@@ -9,7 +9,7 @@ async function location(t) {
     return stats;
 }
 
-test('Location permits wheel scrolling on table and country options while keeping the backdrop locked', async t => {
+test('The Locations dialog permits wheel scrolling on table and country options while keeping the backdrop locked', async t => {
     const { $, window } = await location(t);
     const wheel = selector => $(selector).dispatchEvent(new window.WheelEvent('wheel', {
         deltaY: 100, bubbles: true, cancelable: true, composed: true,
