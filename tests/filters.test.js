@@ -23,18 +23,20 @@ async function filters(t, options) {
     return { $, window, control, enter, count };
 }
 
-test('Inclusive score bounds stay in sync with both handles and the shared mode', async t => {
+test('Two numeric fields without sliders apply inclusive scores alongside the shared mode', async t => {
     const { $, enter, control, count } = await filters(t);
     assert.equal(count(), 5);
     enter('Maximum score', 2000);
-    assert.equal(control('Maximum score slider').value, '2000');
+    assert.equal($('[data-el=locationFilters] input[type=range]'), null);
+    assert.equal(control('Maximum score').type, 'number');
+    assert.equal(control('Minimum score').type, 'number');
     assert.equal(count(), 3);
-    enter('Minimum score slider', 1500);
+    enter('Minimum score', 1500);
     assert.equal(control('Minimum score').value, '1500');
     assert.equal(count(), 2);
     $('[data-el=locationModes] [data-mode=StandardDuels]').click();
     assert.equal(count(), 0);
-    enter('Maximum score slider', 5000);
+    enter('Maximum score', 5000);
     assert.equal(count(), 1);
 });
 
