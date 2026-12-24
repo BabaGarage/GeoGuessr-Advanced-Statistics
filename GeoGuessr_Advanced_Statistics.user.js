@@ -2258,25 +2258,6 @@ em.panel-note { margin-left: .8cqw; }
     border-radius: .6cqw; border: 0; padding: 0 .6cqw; font: inherit;
 }
 [data-el="locationFilters"] input[type="number"] { width: 5.3cqw; }
-.location-slider { width: 13cqw; height: 2cqw; position: relative; display: flex; align-items: center; }
-.location-slider::before {
-    content: ''; width: 100%; height: .4cqw; border-radius: 1cqw;
-    background: linear-gradient(to right, #fff5 var(--from), var(--lime) var(--from) var(--to), #fff5 var(--to));
-}
-.location-slider input {
-    position: absolute; width: 100%; margin: 0; appearance: none; background: transparent; pointer-events: none;
-}
-.location-slider input::-webkit-slider-thumb {
-    appearance: none; pointer-events: auto; cursor: grab; background: var(--ink); border: .2cqw solid var(--lime);
-    width: 1.25cqw; height: 1.25cqw; border-radius: 50%;
-}
-.location-slider input::-moz-range-thumb {
-    pointer-events: auto; cursor: grab; background: var(--ink); border: .2cqw solid var(--lime);
-    width: 1cqw; height: 1cqw; border-radius: 50%;
-}
-.location-slider input:focus { z-index: 1; }
-
-
 
 /* ---- Location table styles ---- */
 [data-el="locationTable"] { display: flex; flex-direction: column; min-height: 0; flex: 1; background: var(--cream); color: var(--ink); border-radius: 1.3cqw; padding: .3cqw 1cqw; }
@@ -3660,18 +3641,12 @@ const openModal = () => {
         </details>
         <span>Score</span>
         <input type="number" aria-label="Minimum score" data-bound="min" min="0" max="${maxLocationScore}">
-        <div class="location-slider">
-          <input type="range" aria-label="Minimum score slider" data-bound="min" min="0" max="${maxLocationScore}">
-          <input type="range" aria-label="Maximum score slider" data-bound="max" min="0" max="${maxLocationScore}">
-        </div>
+        <span aria-hidden="true">–</span>
         <input type="number" aria-label="Maximum score" data-bound="max" min="0" max="${maxLocationScore}">
         <button type="button">Reset filters</button>`;
     const scoreControls = el.locationFilters.querySelectorAll('[data-bound]');
     const syncScoreControls = () => {
         for (const input of scoreControls) input.value = locationFilters[input.dataset.bound];
-        const slider = el.locationFilters.querySelector('.location-slider');
-        slider.style.setProperty('--from', locationFilters.min * 100 / maxLocationScore + '%');
-        slider.style.setProperty('--to', locationFilters.max * 100 / maxLocationScore + '%');
     };
     for (const input of scoreControls) {
         const bound = input.dataset.bound;
@@ -3686,8 +3661,8 @@ const openModal = () => {
         };
         input.addEventListener('input', () => {
             // Let the user finish typing a multi-digit value before clamping.
-            if (input.type === 'number' && (!input.validity.valid || !input.value ||
-                (bound === 'min' ? input.valueAsNumber > locationFilters.max : input.valueAsNumber < locationFilters.min))) return;
+            if (!input.validity.valid || !input.value ||
+                (bound === 'min' ? input.valueAsNumber > locationFilters.max : input.valueAsNumber < locationFilters.min)) return;
             update();
         });
         input.addEventListener('change', update);
