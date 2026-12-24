@@ -3523,13 +3523,16 @@ const openModal = () => {
     };
 
     // Location: loader
-    let loadingLocations = false, locationPaused = false, locationFailed = false;
+    let locationLoadState = 'idle';
+    const locationActions = {
+        idle: 'Load locations', running: 'Pause', pausing: 'Pausing…', paused: 'Resume', failed: 'Retry',
+    };
 
     const loadLocationGame = async (db, gameId) => {
         // Use the ordinary history lock one game at a time, so that a manual
         // sync can run between downloads without overwriting newer metadata.
         return navigator.locks.request('userscript_rating_history_sync', {}, async () => {
-            if (locationPaused || !host.isConnected) return false;
+            if (locationLoadState === 'pausing' || !host.isConnected) return false;
             const game = await idbRequest(db.transaction('games').objectStore('games').get(gameId));
             if (!game || Array.isArray(game.locationRounds)) return true;
             const startedAt = Date.now();
@@ -3548,12 +3551,11 @@ const openModal = () => {
     };
 
     const showLocationProgress = (completed, total) => {
-        const label = loadingLocations ? (locationPaused ? 'Pausing…' : 'Pause')
-            : locationFailed ? 'Retry' : locationPaused ? 'Resume' : 'Load locations';
+        const label = locationActions[locationLoadState];
         el.locationLoader.innerHTML = completed + ' / ' + total + ' games processed' +
-            (locationFailed ? '<br>Could not load all locations.' : '') +
+            (locationLoadState === 'failed' ? '<br>Could not load all locations.' : '') +
             '<button class="btn" type="button">' + label + '</button>';
-        el.locationLoader.querySelector('button').disabled = loadingLocations && locationPaused;
+        el.locationLoader.querySelector('button').disabled = locationLoadState === 'pausing';
     };
 
     const renderLocationLoader = (games, pending) => {
@@ -3562,13 +3564,12 @@ const openModal = () => {
         showLocationProgress(completed, total);
         el.locationLoader.onclick = async event => {
             if (!event.target.closest('button')) return;
-            if (loadingLocations) {
-                locationPaused = true;
+            if (locationLoadState === 'running') {
+                locationLoadState = 'pausing';
                 showLocationProgress(completed, total);
                 return;
             }
-            loadingLocations = true;
-            locationPaused = locationFailed = false;
+            locationLoadState = 'running';
             showLocationProgress(completed, total);
             try {
                 const db = await getHistoryDB(view.userId);
@@ -3577,10 +3578,12 @@ const openModal = () => {
                     showLocationProgress(++completed, total);
                 }
             } catch (error) {
-                locationFailed = true;
+                locationLoadState = 'failed';
                 console.warn('[GeoGuessr Advanced Statistics] location download failed', error);
             } finally {
-                loadingLocations = false;
+                if (locationLoadState !== 'failed') {
+                    locationLoadState = locationLoadState === 'pausing' ? 'paused' : 'idle';
+                }
                 el.locationLoader.onclick = null;
                 syncChannel.postMessage('synced');
                 if (host.isConnected) await load();
@@ -3589,7 +3592,8 @@ const openModal = () => {
     };
 
     // Location: filters
-    const defaultLocationFilters = () => ({ min: 0, max: 5000, countries: [] });
+    const maxLocationScore = 5000;
+    const defaultLocationFilters = () => ({ min: 0, max: maxLocationScore, countries: [] });
     let locationFilters = defaultLocationFilters();
     let locationFilterKey;
     const restoreLocationFilters = () => {
@@ -3600,7 +3604,7 @@ const openModal = () => {
         try {
             const saved = JSON.parse(localStorage.getItem(key));
             if (saved && Number.isInteger(saved.min) && Number.isInteger(saved.max) &&
-                0 <= saved.min && saved.min <= saved.max && saved.max <= 5000 &&
+                0 <= saved.min && saved.min <= saved.max && saved.max <= maxLocationScore &&
                 Array.isArray(saved.countries) && saved.countries.every(code => /^[A-Z]{2}$/.test(code))) {
                 locationFilters = saved;
             }
@@ -3623,19 +3627,19 @@ const openModal = () => {
           </section>
         </details>
         <span>Score</span>
-        <input type="number" aria-label="Minimum score" data-bound="min" min="0" max="5000">
+        <input type="number" aria-label="Minimum score" data-bound="min" min="0" max="${maxLocationScore}">
         <div class="location-slider">
-          <input type="range" aria-label="Minimum score slider" data-bound="min" min="0" max="5000">
-          <input type="range" aria-label="Maximum score slider" data-bound="max" min="0" max="5000">
+          <input type="range" aria-label="Minimum score slider" data-bound="min" min="0" max="${maxLocationScore}">
+          <input type="range" aria-label="Maximum score slider" data-bound="max" min="0" max="${maxLocationScore}">
         </div>
-        <input type="number" aria-label="Maximum score" data-bound="max" min="0" max="5000">
+        <input type="number" aria-label="Maximum score" data-bound="max" min="0" max="${maxLocationScore}">
         <button type="button">Reset filters</button>`;
     const scoreControls = el.locationFilters.querySelectorAll('[data-bound]');
     const syncScoreControls = () => {
         for (const input of scoreControls) input.value = locationFilters[input.dataset.bound];
         const slider = el.locationFilters.querySelector('.location-slider');
-        slider.style.setProperty('--from', locationFilters.min / 50 + '%');
-        slider.style.setProperty('--to', locationFilters.max / 50 + '%');
+        slider.style.setProperty('--from', locationFilters.min * 100 / maxLocationScore + '%');
+        slider.style.setProperty('--to', locationFilters.max * 100 / maxLocationScore + '%');
     };
     for (const input of scoreControls) {
         const bound = input.dataset.bound;
@@ -3644,7 +3648,7 @@ const openModal = () => {
             if (!Number.isFinite(score)) return syncScoreControls();
             locationFilters[bound] = bound === 'min'
                 ? Math.max(0, Math.min(score, locationFilters.max))
-                : Math.min(5000, Math.max(score, locationFilters.min));
+                : Math.min(maxLocationScore, Math.max(score, locationFilters.min));
             syncScoreControls();
             applyLocationFilters();
         };
@@ -3703,22 +3707,25 @@ const openModal = () => {
             && Number.isFinite(row.score) && row.score >= min && row.score <= max);
         const counts = new Map();
         for (const row of matching) counts.set(row.countryCode, (counts.get(row.countryCode) || 0) + 1);
-        const options = getLocationCountryOptions(rounds);
+        renderLocationCountries(getLocationCountryOptions(rounds), countries, counts);
+        return countries.length ? matching.filter(row => countries.includes(row.countryCode)) : matching;
+    };
+
+    const renderLocationCountries = (options, countries, counts) => {
         if (options.length !== countryList.children.length ||
-            options.some(({ code }, i) => countryList.children[i].firstElementChild.value !== code)) {
+            options.some(({ code }, i) => countryList.children[i].dataset.code !== code)) {
             countryList.innerHTML = options.map(({ code, name }) => `
-                <label data-search="${escapeHtml((name + ' ' + code).toLowerCase())}">
+                <label data-code="${escapeHtml(code)}" data-search="${escapeHtml((name + ' ' + code).toLowerCase())}">
                     <input type="checkbox" value="${escapeHtml(code)}">${flagForCountry(code)}${escapeHtml(name)}<b></b>
                 </label>`).join('');
             searchCountries();
         }
         for (const label of countryList.children) {
-            const input = label.firstElementChild;
+            const input = label.querySelector('input');
             input.checked = countries.includes(input.value);
-            label.lastElementChild.textContent = counts.get(input.value) || 0;
+            label.querySelector('b').textContent = counts.get(input.value) || 0;
         }
         pickerSummary.textContent = countries.length ? 'Country (' + countries.length + ')' : 'Country';
-        return countries.length ? matching.filter(row => countries.includes(row.countryCode)) : matching;
     };
 
     // Location: table
