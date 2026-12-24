@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoGuessr Advanced Statistics
 // @namespace    http://tampermonkey.net/
-// @version      1.0.3
+// @version      1.1.0
 // @description  Explore your GeoGuessr duel history, ratings, activity, country performance, opponents and teammates.
 // @author       BabaGarage
 // @match        https://www.geoguessr.com/*

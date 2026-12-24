@@ -20,7 +20,7 @@ test('Fresh solo rounds appear once from the ordinary feed and survive a second 
     const first = await openStats(t, { feed, duels });
     const check = async ({ $ }) => {
         $('[data-view=location]').click();
-        await waitFor(() => $('[data-el=locationTable] tr') || $('[data-el=locationLoader] button'));
+        await waitFor(() => $('[data-el=locationTable] tbody td'));
         assert.equal($('[data-el=locationResults]').hidden, false);
         const body = $('[data-el=locationTable] tbody');
         assert.equal(body.rows.length, 1);
@@ -56,7 +56,7 @@ test('An opponent refresh also recovers a missing location with no additional re
         games: [game({ opponentsFetched: false })], duels: { game: duel },
     });
     $('[data-view=location]').click();
-    await waitFor(() => $('[data-el=locationTable] tr') || $('[data-el=locationLoader] button'));
+    await waitFor(() => $('[data-el=locationTable] tbody td'));
     assert.match($('[data-el=locationTable]').textContent, /321/);
     assert.equal(requests.filter(url => url.endsWith('/duels/game')).length, 1);
 });
