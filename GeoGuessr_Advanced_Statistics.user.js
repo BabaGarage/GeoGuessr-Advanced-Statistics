@@ -39,7 +39,7 @@ const TEAM_DATA_VERSION = 1;
 const TEAM_PROFILE_VERSION = 1;
 
 const MODES = ['overall', 'StandardDuels', 'NoMoveDuels', 'NmpzDuels'];
-const ENABLED_TABS = ['progress', 'history', 'activity', 'countries', 'rivals', 'teams'];
+const ENABLED_TABS = ['progress', 'history', 'activity', 'countries', 'rivals', 'location', 'teams'];
 const RANGES = [
     { label: '1M', days: 30 },
     { label: '3M', days: 90 },
@@ -383,7 +383,15 @@ const extractTeamGame = (duel, userId) => {
     };
 };
 
-const extractGameMetrics = (duel, userId) => {
+// GeoGuessr can encode a Street View panorama ID as pairs of hexadecimal digits.
+const normalizePanoId = value => {
+    const id = typeof value === 'string' ? value.trim() : '';
+    if (!/^(?:[0-9a-f]{2})+$/i.test(id)) return id || null;
+    const decoded = id.replace(/../g, pair => String.fromCharCode(parseInt(pair, 16)));
+    return /^[A-Za-z0-9_-]+$/.test(decoded) ? decoded : id;
+};
+
+const extractGameMetrics = (duel, userId, includeLocations = false) => {
     const teams = duel.teams || [];
     const ourTeam = teams.find(team => (team.players || []).some(player => player.playerId == userId));
     const player = ourTeam && (ourTeam.players || []).find(p => p.playerId == userId);
@@ -465,6 +473,9 @@ const extractGameMetrics = (duel, userId) => {
     });
     const opponentTeams = teams.filter(team => team !== ourTeam);
     const countryRounds = [];
+    // An empty array records a successful replay with no eligible guesses.
+    // Incomplete replays must stay eligible for a later download.
+    const locationRounds = includeLocations && player && Array.isArray(duel.rounds) ? [] : null;
 
     const seenRoundNumbers = new Set();
     for (const round of duel.rounds || []) {
@@ -474,8 +485,6 @@ const extractGameMetrics = (duel, userId) => {
             seenRoundNumbers.add(roundNumber);
         }
         const countryCode = countryCodeForRound(round);
-        if (!countryCode) continue;
-
         const ownResult = roundResults.get(roundNumber);
 
         const opponentRoundResults = opponentTeams.map(team => ({
@@ -512,6 +521,14 @@ const extractGameMetrics = (duel, userId) => {
                 : null;
 
         const roundMetrics = guessesByRound.get(roundNumber);
+        if (locationRounds && roundNumber != null && roundMetrics) {
+            const { lat, lng, panoId, heading, pitch, zoom } = round.panorama || {};
+            locationRounds.push({
+                roundNumber, countryCode, damageTaken, damageDealt, score: scoreForGuess(roundMetrics),
+                lat, lng, panoId: normalizePanoId(panoId), heading, pitch, zoom,
+            });
+        }
+        if (!countryCode) continue;
         countryRounds.push({
             roundNumber, countryCode, damageTaken, damageDealt,
             score: Number.isFinite(ownResult?.score) ? ownResult.score : scoreForGuess(roundMetrics),
@@ -535,6 +552,7 @@ const extractGameMetrics = (duel, userId) => {
         scoreTotal,
         scoreCount,
         countryRounds,
+        ...(locationRounds ? { locationRounds } : {}),
         formRounds,
         guessTimeTotal,
         guessTimeCount,
@@ -862,7 +880,7 @@ const syncHistory = async (db, userId) => {
             const startedAt = Date.now();
             const duel = await fetchDuel(game.gameId);
             const needsMetrics = (game.metricsVersion || 0) < METRICS_VERSION;
-            const metrics = duel && (needsMetrics || needsForm.has(game)) ? extractGameMetrics(duel, userId) : null;
+            const metrics = duel && (needsMetrics || needsForm.has(game)) ? extractGameMetrics(duel, userId, true) : null;
             const updated = needsMetrics
                 ? { ...game, ...(metrics || { metricsFetched: true, metricsVersion: METRICS_VERSION }) }
                 : { ...game };
@@ -2175,6 +2193,20 @@ em.panel-note { margin-left: .8cqw; }
 .rivals-table-delta.down { color: #d8432a; }
 .rivals-table-delta.flat { color: rgba(33, 20, 55, .5); }
 
+.location-panel { position: absolute; inset: 11cqw 4.2cqw 4cqw; display: flex; flex-direction: column; }
+
+/* ---- Location loader styles ---- */
+
+
+/* ---- Location filter styles ---- */
+
+
+/* ---- Location table styles ---- */
+
+
+/* ---- Location export styles ---- */
+
+
 /* ---- Rivals page ---- */
 .rival-card { flex: 1; min-height: 0; display: flex; align-items: center; gap: .8cqw; padding: 1.4cqw 1.7cqw; border-radius: 2.4cqw; }
 .rival-card.best { background: var(--ink); color: var(--cream); }
@@ -2253,6 +2285,7 @@ const MODAL_HTML = `
         <button type="button" data-view="activity">Activity</button>
         <button type="button" data-view="countries">Countries</button>
         <button type="button" data-view="rivals">Rivals</button>
+        <button type="button" data-view="location">Location</button>
         <button type="button" data-view="teams">Teams</button>
       </nav>
       <span class="status" data-el="status"></span>
@@ -2475,6 +2508,20 @@ const MODAL_HTML = `
         </div>
       </div>
       <div class="state" data-el="rivalsState" hidden></div>
+    </section>
+
+    <section class="page" data-el="locationView" hidden>
+      <div class="state" data-el="locationLoader">Loading history…</div>
+      <div data-el="locationResults" hidden>
+        <div class="act-controls">
+          <div class="modes" data-el="locationModes" hidden></div>
+          <div data-el="locationFilters"></div>
+        </div>
+        <div class="panel location-panel">
+          <div data-el="locationExport"></div>
+          <div data-el="locationTable"></div>
+        </div>
+      </div>
     </section>
 
     <section class="page" data-el="teamsView" hidden>
@@ -2876,7 +2923,7 @@ const openModal = () => {
 
     const renderModes = () => {
         const available = MODES.filter(mode => view.data[mode]);
-        for (const node of [el.modes, el.actModes, el.histModes, el.countryModes, el.rivalsModes]) {
+        for (const node of [el.modes, el.actModes, el.histModes, el.countryModes, el.rivalsModes, el.locationModes]) {
             renderSelector(node, 'mode', available, view.mode, modeToLabel);
         }
     };
@@ -2897,6 +2944,7 @@ const openModal = () => {
         setMetric(view.metric);
         renderCountries();
         renderRivals();
+        renderLocation();
     };
 
     const setMetric = (metric) => {
@@ -3241,7 +3289,7 @@ const openModal = () => {
         tip.classList.add('on');
     };
 
-    const TAB_TITLES = { progress: 'Progress', history: 'History', activity: 'Activity', countries: 'Countries', rivals: 'Rivals', teams: 'Teams' };
+    const TAB_TITLES = { progress: 'Progress', history: 'History', activity: 'Activity', countries: 'Countries', rivals: 'Rivals', location: 'Location', teams: 'Teams' };
     const updateRail = () => {
         el.rail.textContent = `/${view.nick || 'stats'} \u00b7 ${TAB_TITLES[view.tab] || ''}`;
     };
@@ -3295,10 +3343,12 @@ const openModal = () => {
         if (tab == 'history' && view.empty) setChartState(emptyStateHtml());
         el.countryView.hidden = tab != 'countries';
         el.rivalsView.hidden = tab != 'rivals';
+        el.locationView.hidden = tab != 'location';
         el.teamsView.hidden = tab != 'teams';
         if (tab == 'activity') renderActivity();
         else if (tab == 'countries') renderCountries();
         else if (tab == 'rivals') renderRivals();
+        else if (tab == 'location') renderLocation();
         else if (tab == 'teams') renderTeams();
         else if (view.chart && view.range) requestAnimationFrame(() => applyRange(view.range));   // the chart was hidden and lost its size
         animateSection(tab, direction);
@@ -3406,6 +3456,43 @@ const openModal = () => {
         return id && id != 'unknown'
             ? `<a class="rivals-player-link" href="/user/${encodeURIComponent(id)}" target="_blank" rel="noopener noreferrer">${content}</a>`
             : `<span class="rivals-player-link">${content}</span>`;
+    };
+
+    // Location: loader
+    const renderLocationLoader = (games, pending) => {
+        el.locationLoader.textContent = (games.length - pending.length) + ' / ' + games.length + ' games processed';
+    };
+
+    // Location: filters
+    const filterLocationRounds = rounds => rounds.filter(row => view.mode === 'overall' || row.gameMode === view.mode);
+
+    // Location: table
+    const renderLocationTable = rows => {
+        el.locationTable.innerHTML = '<table><tbody>' + rows.slice(0, 50).map(row =>
+            '<tr>' + [row.countryCode, row.score, row.damageDealt, row.damageTaken]
+                .map(value => '<td>' + escapeHtml(value ?? '—') + '</td>').join('') + '</tr>'
+        ).join('') + '</tbody></table>';
+    };
+
+    // Location: export
+
+
+    // Location: selection
+    const renderLocationSelection = rows => {
+        renderLocationTable(rows);
+    };
+
+    // Location: refresh
+    const renderLocation = () => {
+        if (view.tab !== 'location' || !view.userId) return;
+        const games = view.records.filter(game => game.ratingAfter != null && !game.skipped && !game.isTeamDuel);
+        const pending = games.filter(game => !Array.isArray(game.locationRounds));
+        el.locationResults.hidden = pending.length > 0;
+        el.locationLoader.hidden = !pending.length;
+        if (pending.length) return renderLocationLoader(games, pending);
+        const rounds = games.flatMap(({ gameId, gameMode, time, locationRounds }) =>
+            locationRounds.map(round => ({ ...round, gameId, gameMode, time })));
+        renderLocationSelection(filterLocationRounds(rounds));
     };
 
     const buildRivalsStats = () => {
@@ -3821,6 +3908,7 @@ const openModal = () => {
         if (version !== loadVersion || !host.isConnected) return;
         const profileRating = overallRatingFor(profile);
         view.records = records;
+        view.userId = await fetchUserId();
         view.countryCache.clear();
         view.data = {};
         for (const mode of MODES) {
@@ -3834,6 +3922,7 @@ const openModal = () => {
             renderActivity();
             renderCountries();
             renderRivals();
+            renderLocation();
             renderTeams();
             return;
         }
@@ -3873,6 +3962,7 @@ const openModal = () => {
     el.actModes.addEventListener('click', onModeClick);
     el.histModes.addEventListener('click', onModeClick);
     el.countryModes.addEventListener('click', onModeClick);
+    el.locationModes.addEventListener('click', onModeClick);
     el.rivalsModes.addEventListener('click', onModeClick);
     el.views.addEventListener('click', (e) => {
         const button = e.target.closest('button[data-view]');
