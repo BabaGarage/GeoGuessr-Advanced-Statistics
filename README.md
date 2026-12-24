@@ -47,7 +47,7 @@ Your whole history is stored **locally in your browser** (IndexedDB). The script
 | **Activity** | Yearly activity calendar, games per month, longest streak, busiest day, weekday distribution |
 | **Countries** | Score-based country rankings and actual damage per round, lists of your strongest and toughest countries |
 | **Rivals** | Frequent opponents: games played, win–loss record, total rating change against each |
-| **Location** | Solo ranked rounds, Street View and practice map export |
+| **⋯ → Location** | Solo ranked rounds, Street View and practice map export |
 | **Teams** | Team duels: most frequent teammate, per-partner statistics, ELO chart |
 
 Also included:
@@ -94,9 +94,10 @@ The script runs on `https://www.geoguessr.com/*` and uses `@grant none`, so it n
 
 At the top of the window:
 
-- **Tabs:** Progress, History, Activity, Countries, Rivals, Location, Teams.
+- **Tabs:** Progress, History, Activity, Countries, Rivals, Teams.
 - **Sync status:** e.g. `Updating duel data · 45 / 300`, or an error message if an update failed (the script retries later).
 - **`⋯` menu:**
+  - **Location** — browse solo rounds and export a practice map.
   - **Download JPEG** — a shareable image (see [Export and share image](#export-and-share-image)).
   - **Refresh** — force a check for new games (disabled while a sync is running).
   - **Export database** — dump your data to JSON.
@@ -183,11 +184,13 @@ Nicknames, avatars and flags are loaded from public profiles, which may take a w
 
 ### Location
 
+Open **STATS → ⋯ → Location**. Press **Esc** or **✕** to return to the previous tab.
+
 Build a practice map from solo ranked duels. The table includes submitted guesses worth zero points and skips rounds where you made no guess.
 
 1. If your history is incomplete, click **Load locations**. You can pause and continue later. The table and export become available once all duels are processed. New duels are added during sync.
-2. Select a mode, one or more countries under **Country**, and an inclusive **Score** range from 0 to 5000. Countries and bounds are saved per profile. **Reset filters** clears both while keeping your mode.
-3. Browse the latest games first, 50 rounds per page. Click country, score or damage headers to sort. **Open ↗** opens the panorama in Google Street View.
+2. Select a mode, one or more countries under **Country**, and enter the minimum and maximum **Score** (0–5000 inclusive). Countries and bounds are saved per profile. **Reset filters** clears both while keeping your mode.
+3. Browse the latest games first, 50 rounds per page. Click a column header to sort by country, score, damage or game date. Click anywhere on a row with a panorama to open Google Street View in a new tab.
 4. Click **Export JSON** and import the file into [Map Making](https://map-making.app/manual/create.html). The file includes all filtered pages without tags. Each panorama uses the view from your lowest scoring matching guess, with the most recent guess winning ties. Rounds without a panorama ID remain in the table and are counted separately from exportable locations.
 
 ---

@@ -11,7 +11,7 @@ const games = [
 
 async function filters(t, options) {
     const { $, window, root } = await openStats(t, { games, ...options });
-    $('[data-view=location]').click();
+    $('[data-el=openLocation]').click();
     await waitFor(() => $('[data-el=locationTable] tbody tr'));
     const control = label => $(`[data-el=locationFilters] [aria-label="${label}"]`);
     const enter = (label, value) => {

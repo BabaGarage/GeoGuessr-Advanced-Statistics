@@ -4,7 +4,7 @@ const { openStats, game, waitFor } = require('./stats');
 
 const show = async (t, games) => {
     const { $ } = await openStats(t, { games: games.map(g => ({ ...g, modeRatingBefore: 900, modeRatingAfter: 920 })) });
-    $('[data-view=location]').click();
+    $('[data-el=openLocation]').click();
     await waitFor(() => $('[data-el=locationTable] tbody tr'));
     return $('[data-el=locationTable]');
 };
