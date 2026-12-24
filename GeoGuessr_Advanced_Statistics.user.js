@@ -3672,13 +3672,6 @@ const openModal = () => {
         for (const label of countryList.children) label.hidden = !label.dataset.search.includes(query);
     };
     countrySearch.addEventListener('input', searchCountries);
-    picker.addEventListener('keydown', event => {
-        if (event.key === 'Escape') {
-            event.stopPropagation();
-            picker.open = false;
-            pickerSummary.focus();
-        }
-    });
     host.shadowRoot.addEventListener('click', event => {
         if (!picker.contains(event.target)) picker.open = false;
     });
@@ -4551,6 +4544,7 @@ const openModal = () => {
     // pointer/wheel behaviour is consistent and the scrollbar is easy to grab.
     overlay.addEventListener('wheel', (e) => {
         const path = e.composedPath();
+        if (path.includes(countryList) || path.includes(el.locationTable.querySelector('.country-scroll'))) return;
         if (!path.includes(el.jpegDialog) && !path.includes(el.actBody) && !path.includes(el.countryScroll) &&
             !path.includes(el.rivalsScroll) && !path.includes(el.teamsScroll) && !path.includes(el.countryMethodDialog)) e.preventDefault();
     }, { passive: false });
@@ -4560,6 +4554,12 @@ const openModal = () => {
         if (e.key == 'Escape' && !el.actionMenu.hidden) {
             e.stopPropagation();
             closeMenu();
+            return;
+        }
+        if (e.key == 'Escape' && picker.open) {
+            e.stopPropagation();
+            picker.open = false;
+            pickerSummary.focus();
             return;
         }
         if (e.key == 'Escape' && !el.countryMethodOverlay.hidden) {
