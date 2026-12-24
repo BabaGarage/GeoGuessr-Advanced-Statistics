@@ -60,3 +60,65 @@ test('An opponent refresh also recovers a missing location with no additional re
     assert.match($('[data-el=locationTable]').textContent, /321/);
     assert.equal(requests.filter(url => url.endsWith('/duels/game')).length, 1);
 });
+
+test('A single truncated duel keeps the page pending and retry reuses its other games', async t => {
+    const feed = { entries: [] };
+    const { $, requests, window } = await openStats(t, { feed, duels: { good: duel, broken: duel } });
+    $('[data-view=location]').click();
+    await waitFor(() => $('[data-el=locationTable] tr'));
+    feed.entries.push(entry('broken'), entry('good'));
+    const fetch = window.fetch;
+    window.fetch = url => url.endsWith('/broken')
+        ? Promise.resolve({ ok: true, json: async () => { throw new SyntaxError('Truncated JSON'); } })
+        : fetch(url);
+    const refresh = $('[data-el=refresh]');
+    refresh.click();
+    await waitFor(() => !refresh.disabled);
+    await waitFor(() => $('[data-el=locationLoader]').textContent.includes('Refresh') ||
+        !$('[data-el=locationResults]').hidden);
+    assert.equal($('[data-el=locationResults]').hidden, true);
+
+    window.fetch = fetch;
+    refresh.click();
+    await waitFor(() => !$('[data-el=locationResults]').hidden);
+    assert.equal($('[data-el=locationTable] tbody').rows.length, 2);
+    assert.equal(requests.filter(url => url.endsWith('/good')).length, 1);
+});
+
+test('A second tab sees pending history and reloads the completed snapshot on synced', async t => {
+    let channel;
+    const observer = await openStats(t, {
+        games: [game({ locationRounds: [] })],
+        setup(window) {
+            window.BroadcastChannel = class extends window.BroadcastChannel {
+                constructor() { super(); channel = this; }
+            };
+        },
+    });
+    const owner = await openStats(t, {
+        indexedDB: observer.indexedDB,
+        setup(window) {
+            window.BroadcastChannel = class extends window.BroadcastChannel {
+                postMessage(data) {
+                    super.postMessage(data);
+                    channel.onmessage({ data });
+                }
+            };
+        },
+    });
+    const { $ } = observer;
+    $('[data-view=location]').click();
+    await waitFor(() => $('[data-el=locationTable] tr'));
+
+    let release;
+    const fetch = owner.window.fetch;
+    owner.window.fetch = url => url.includes('/feed/') ? new Promise(resolve => {
+        release = () => resolve(fetch(url));
+    }) : fetch(url);
+    owner.$('[data-el=refresh]').click();
+    await waitFor(() => release);
+    await waitFor(() => $('[data-el=locationResults]').hidden);
+    release();
+    await waitFor(() => !owner.$('[data-el=refresh]').disabled);
+    await waitFor(() => !$('[data-el=locationResults]').hidden);
+});
