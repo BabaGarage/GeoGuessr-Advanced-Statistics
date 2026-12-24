@@ -801,7 +801,7 @@ const syncHistory = async (db, userId) => {
                 records.push({
                     ...game,
                     ...(ratings || { skipped: true }),
-                    ...(duel ? extractGameMetrics(duel, userId) : { metricsFetched: true, metricsVersion: METRICS_VERSION }),
+                    ...(duel ? extractGameMetrics(duel, userId, !!ratings) : { metricsFetched: true, metricsVersion: METRICS_VERSION }),
                 });
                 known.add(game.gameId);
                 if (duel) sync.added++;
@@ -880,7 +880,9 @@ const syncHistory = async (db, userId) => {
             const startedAt = Date.now();
             const duel = await fetchDuel(game.gameId);
             const needsMetrics = (game.metricsVersion || 0) < METRICS_VERSION;
-            const metrics = duel && (needsMetrics || needsForm.has(game)) ? extractGameMetrics(duel, userId, true) : null;
+            const needsLocations = !Array.isArray(game.locationRounds);
+            const metrics = duel && (needsMetrics || needsForm.has(game) || needsLocations)
+                ? extractGameMetrics(duel, userId, needsLocations) : null;
             const updated = needsMetrics
                 ? { ...game, ...(metrics || { metricsFetched: true, metricsVersion: METRICS_VERSION }) }
                 : { ...game };
@@ -891,6 +893,7 @@ const syncHistory = async (db, userId) => {
                     if (game[field] != null) updated[field] = game[field];
                 }
             }
+            if (metrics?.locationRounds) updated.locationRounds = metrics.locationRounds;
             if (needsForm.has(game)) updated.formRounds = metrics?.formRounds || [];
             if (game.opponentsFetched) updated.opponents = game.opponents;
             else updated.opponents = metrics?.opponents || (duel ? extractOpponentPlayers(duel, userId) : []);
@@ -3833,6 +3836,13 @@ const openModal = () => {
     // Location: refresh
     const renderLocation = () => {
         if (view.tab !== 'location' || !view.userId) return;
+        if (sync.running || sync.error) {
+            el.locationResults.hidden = true;
+            el.locationLoader.hidden = false;
+            el.locationLoader.textContent = sync.running ? 'Loading your duel history…' :
+                'Couldn’t update your duel history. Use Refresh to try again.';
+            return;
+        }
         const games = view.records.filter(game => game.ratingAfter != null && !game.skipped && !game.isTeamDuel);
         const pending = games.filter(game => !Array.isArray(game.locationRounds));
         el.locationResults.hidden = pending.length > 0;
@@ -4290,6 +4300,7 @@ const openModal = () => {
     let lastProgressLoad = 0;
     const onSync = () => {
         updateStatus();
+        if (!wasRunning && sync.running) renderLocation();
         if (wasRunning && ! sync.running) {
             load();
         } else if (sync.running && view.empty && sync.added > 0 && Date.now() - lastProgressLoad > 8000) {
