@@ -65,3 +65,27 @@ test('An unavailable duel keeps results locked until retry succeeds', async t =>
     assert.equal(stats.requests.filter(r => r.endsWith('/duels/old')).length, 1);
     assert.equal(stats.requests.filter(r => r.endsWith('/duels/game')).length, 2);
 });
+
+test('Missing guesses in an incomplete replay require a retry, unlike an explicit empty list', async t => {
+    const incomplete = { ...duel, teams: [{ players: [{ playerId: 'me' }] }] };
+    const stats = await openStats(t, { games: [game()], duels: { game: incomplete } });
+    (await showLoader(stats)).click();
+    await waitFor(() => !stats.$('[data-el=locationResults]').hidden ||
+        stats.$('[data-el=locationLoader] button')?.textContent === 'Retry');
+    assert.equal(stats.$('[data-el=locationResults]').hidden, true);
+});
+
+test('Switching tabs during a download keeps the last completed count', async t => {
+    const stats = await openStats(t, {
+        games: [game({ gameId: 'old', time: new Date(2023, 0) }), game()],
+        duels: { old: duel, game: duel },
+    });
+    (await showLoader(stats)).click();
+    const progress = () => stats.$('[data-el=locationLoader]').textContent;
+    await waitFor(() => progress().includes('1 / 2'));
+    stats.$('[data-view=rivals]').click();
+    stats.$('[data-view=location]').click();
+    const count = progress();
+    await waitFor(() => !stats.$('[data-el=locationResults]').hidden);
+    assert.match(count, /1 \/ 2/);
+});

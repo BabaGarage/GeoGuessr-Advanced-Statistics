@@ -475,7 +475,7 @@ const extractGameMetrics = (duel, userId, includeLocations = false) => {
     const countryRounds = [];
     // An empty array records a successful replay with no eligible guesses.
     // Incomplete replays must stay eligible for a later download.
-    const locationRounds = includeLocations && player && Array.isArray(duel.rounds) ? [] : null;
+    const locationRounds = includeLocations && Array.isArray(player?.guesses) && Array.isArray(duel.rounds) ? [] : null;
 
     const seenRoundNumbers = new Set();
     for (const round of duel.rounds || []) {
@@ -3559,6 +3559,8 @@ const openModal = () => {
     };
 
     const renderLocationLoader = (games, pending) => {
+        // The active queue owns its progress until the final database reload.
+        if (locationLoadState === 'running' || locationLoadState === 'pausing') return;
         const total = games.length;
         let completed = total - pending.length;
         showLocationProgress(completed, total);
