@@ -2,7 +2,7 @@
 
 [English](README.md) · **Русский** · [Репозиторий на GitHub](https://github.com/BabaGarage/GeoGuessr-Advanced-Statistics)
 
-![version](https://img.shields.io/badge/version-1.1.0-8761f5)
+![version](https://img.shields.io/badge/version-1.2.0-8761f5)
 ![license](https://img.shields.io/badge/license-MIT-dcff70)
 ![userscript](https://img.shields.io/badge/userscript-Tampermonkey-211437)
 
