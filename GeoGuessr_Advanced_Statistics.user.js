@@ -2196,6 +2196,10 @@ em.panel-note { margin-left: .8cqw; }
 .location-panel { position: absolute; inset: 11cqw 4.2cqw 4cqw; display: flex; flex-direction: column; }
 
 /* ---- Location loader styles ---- */
+[data-el="locationLoader"] button {
+    display: block; margin: 1cqw auto 0; background: var(--lime); color: var(--ink);
+}
+[data-el="locationLoader"] button:disabled { opacity: .65; }
 
 
 /* ---- Location filter styles ---- */
@@ -3459,8 +3463,69 @@ const openModal = () => {
     };
 
     // Location: loader
+    let loadingLocations = false, locationPaused = false, locationFailed = false;
+
+    const loadLocationGame = async (db, gameId) => {
+        // Use the ordinary history lock one game at a time, so that a manual
+        // sync can run between downloads without overwriting newer metadata.
+        return navigator.locks.request('userscript_rating_history_sync', {}, async () => {
+            if (locationPaused || !host.isConnected) return false;
+            const game = await idbRequest(db.transaction('games').objectStore('games').get(gameId));
+            if (!game || Array.isArray(game.locationRounds)) return true;
+            const startedAt = Date.now();
+            try {
+                const duel = await fetchDuel(gameId);
+                const rounds = duel && extractGameMetrics(duel, view.userId, true).locationRounds;
+                if (!rounds) throw new Error('Duel details unavailable');
+                const tx = db.transaction('games', 'readwrite');
+                tx.objectStore('games').put({ ...game, locationRounds: rounds });
+                await idbDone(tx);
+                return true;
+            } finally {
+                await delay(Math.max(0, DUEL_DOWNLOAD_SPACING_MS - (Date.now() - startedAt)));
+            }
+        });
+    };
+
+    const showLocationProgress = (completed, total) => {
+        const label = loadingLocations ? (locationPaused ? 'Pausing…' : 'Pause')
+            : locationFailed ? 'Retry' : locationPaused ? 'Resume' : 'Load locations';
+        el.locationLoader.innerHTML = completed + ' / ' + total + ' games processed' +
+            (locationFailed ? '<br>Could not load all locations.' : '') +
+            '<button class="btn" type="button">' + label + '</button>';
+        el.locationLoader.querySelector('button').disabled = loadingLocations && locationPaused;
+    };
+
     const renderLocationLoader = (games, pending) => {
-        el.locationLoader.textContent = (games.length - pending.length) + ' / ' + games.length + ' games processed';
+        const total = games.length;
+        let completed = total - pending.length;
+        showLocationProgress(completed, total);
+        el.locationLoader.onclick = async event => {
+            if (!event.target.closest('button')) return;
+            if (loadingLocations) {
+                locationPaused = true;
+                showLocationProgress(completed, total);
+                return;
+            }
+            loadingLocations = true;
+            locationPaused = locationFailed = false;
+            showLocationProgress(completed, total);
+            try {
+                const db = await getHistoryDB(view.userId);
+                for (const game of pending) {
+                    if (!await loadLocationGame(db, game.gameId)) break;
+                    showLocationProgress(++completed, total);
+                }
+            } catch (error) {
+                locationFailed = true;
+                console.warn('[GeoGuessr Advanced Statistics] location download failed', error);
+            } finally {
+                loadingLocations = false;
+                el.locationLoader.onclick = null;
+                syncChannel.postMessage('synced');
+                if (host.isConnected) await load();
+            }
+        };
     };
 
     // Location: filters
