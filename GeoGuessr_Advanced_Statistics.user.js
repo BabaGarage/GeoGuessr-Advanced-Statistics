@@ -2265,7 +2265,12 @@ em.panel-note { margin-left: .8cqw; }
 
 /* ---- Location table styles ---- */
 [data-el="locationTable"] { display: flex; flex-direction: column; min-height: 0; flex: 1; background: var(--cream); color: var(--ink); border-radius: 1.3cqw; padding: .3cqw 1cqw; }
-[data-el="locationTable"] a { color: #5132a3; }
+[data-el="locationTable"] tbody tr { position: relative; }
+[data-el="locationTable"] a { color: #5132a3; text-decoration: none; }
+[data-el="locationTable"] a::after { content: ''; position: absolute; inset: 0; border-radius: .8cqw; }
+[data-el="locationTable"] a:focus-visible::after { outline: .2cqw solid #5132a3; outline-offset: -.2cqw; }
+[data-el="locationTable"] tr:hover a { text-decoration: underline; }
+[data-el="locationTable"] tr:hover:not(:has(a)) td { background: transparent; }
 .location-pages { display: flex; justify-content: center; gap: 1.6cqw; padding: .65cqw; font-size: 1cqw; font-weight: 800; }
 .location-pages button { color: inherit; font: inherit; }
 .location-pages button:disabled { opacity: .4; cursor: default; }
@@ -3747,15 +3752,22 @@ const openModal = () => {
         return 'https://www.google.com/maps/@?' + params;
     };
 
+    const locationDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
     const locationRow = row => {
         const url = buildStreetViewUrl(row);
-        return `<tr>
-            <td class="country-name-cell">${flagForCountry(row.countryCode)}${escapeHtml(locationName(row.countryCode))}</td>
+        const date = escapeHtml(locationDate.format(row.time));
+        const name = escapeHtml(locationName(row.countryCode));
+        const country = url
+            ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"
+                aria-label="Open Street View for ${name}, ${date} in a new tab">${name}</a>`
+            : name;
+        return `<tr title="${url ? 'Open Street View in a new tab' : 'Street View unavailable'}">
+            <td class="country-name-cell">${flagForCountry(row.countryCode)}${country}</td>
             ${[row.score, row.damageDealt, row.damageTaken].map(n => '<td>' + escapeHtml(n ?? '—') + '</td>').join('')}
-            <td>${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : 'Unavailable'}</td>
+            <td>${date}</td>
         </tr>`;
     };
-    const locationColumns = { countryCode: 'Country', score: 'Score', damageDealt: 'Dealt', damageTaken: 'Taken' };
+    const locationColumns = { countryCode: 'Country', score: 'Score', damageDealt: 'Dealt', damageTaken: 'Taken', time: 'Date' };
     const locationNames = new Map();
     const locationName = code => {
         if (!locationNames.has(code)) locationNames.set(code, countryNameFor(code || '—'));
@@ -3775,7 +3787,7 @@ const openModal = () => {
                 ${title}<span>${active ? (locationAscending ? '↑' : '↓') : ''}</span></button></th>`;
         }).join('');
         el.locationTable.innerHTML = `<div class="country-scroll"><table class="country-table">
-            <thead><tr>${headers}<th>Street View</th></tr></thead>
+            <thead><tr>${headers}</tr></thead>
             <tbody></tbody></table></div>
             <div class="location-pages">
                 <button type="button" aria-label="Previous page">‹ Previous</button>
