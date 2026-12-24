@@ -39,7 +39,7 @@ const TEAM_DATA_VERSION = 1;
 const TEAM_PROFILE_VERSION = 1;
 
 const MODES = ['overall', 'StandardDuels', 'NoMoveDuels', 'NmpzDuels'];
-const ENABLED_TABS = ['progress', 'history', 'activity', 'countries', 'rivals', 'location', 'teams'];
+const ENABLED_TABS = ['progress', 'history', 'activity', 'countries', 'rivals', 'teams'];
 const RANGES = [
     { label: '1M', days: 30 },
     { label: '3M', days: 90 },
@@ -1608,7 +1608,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     color: var(--cream);
     box-shadow: 0 30px 90px #12092966;
 }
-.jpeg-dialog::backdrop { background: rgba(23,13,43,.55); backdrop-filter: blur(12px); }
+.location-dialog::backdrop, .jpeg-dialog::backdrop { background: rgba(23,13,43,.55); backdrop-filter: blur(12px); }
 .jpeg-content { display: grid; gap: 18px; padding: clamp(16px, 3vh, 30px); }
 .jpeg-head, .jpeg-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .jpeg-head h2 { font-size: 24px; font-weight: 900; font-style: italic; text-transform: uppercase; }
@@ -2210,7 +2210,22 @@ em.panel-note { margin-left: .8cqw; }
 .rivals-table-delta.down { color: #d8432a; }
 .rivals-table-delta.flat { color: rgba(33, 20, 55, .5); }
 
-.location-panel { position: absolute; inset: 11cqw 4.2cqw 4cqw; display: flex; flex-direction: column; }
+/* ---- Location dialog ---- */
+.location-dialog {
+    margin: auto; width: min(94vw, 1250px); height: min(86vh, 880px);
+    border: 0; border-radius: 24px; background: var(--ink); color: var(--cream);
+    box-shadow: 0 30px 90px #12092966; container-type: inline-size;
+}
+.location-content, [data-el="locationResults"] {
+    display: flex; flex-direction: column; gap: 1cqw; min-height: 0; flex: 1;
+}
+.location-content { height: 100%; padding: 2cqw; }
+.location-controls { display: flex; align-items: center; gap: 1cqw; flex-wrap: wrap; z-index: 3; }
+.location-dialog .modes button.active { background: var(--lime); color: var(--ink); }
+.location-dialog [data-el="locationFilters"] :is(button, summary) { background: #ffffff20; }
+.location-dialog [data-el="locationFilters"] section { max-height: 52vh; overflow-y: auto; }
+.location-dialog [data-el="locationFilters"] section div { max-height: min(26cqw, 39vh); }
+.location-dialog .state { top: 50%; }
 
 /* ---- Location loader styles ---- */
 [data-el="locationLoader"] button {
@@ -2363,7 +2378,6 @@ const MODAL_HTML = `
         <button type="button" data-view="activity">Activity</button>
         <button type="button" data-view="countries">Countries</button>
         <button type="button" data-view="rivals">Rivals</button>
-        <button type="button" data-view="location">Location</button>
         <button type="button" data-view="teams">Teams</button>
       </nav>
       <span class="status" data-el="status"></span>
@@ -2371,6 +2385,7 @@ const MODAL_HTML = `
         <div class="more-actions">
           <button class="btn soft" data-el="more" type="button" aria-label="More actions" aria-expanded="false" aria-haspopup="menu" aria-controls="actionMenu"><i></i><i></i><i></i></button>
           <div class="action-menu" id="actionMenu" data-el="actionMenu" role="menu" aria-label="Actions" hidden>
+            <button type="button" role="menuitem" data-el="openLocation" aria-haspopup="dialog">Location</button>
             <button type="button" role="menuitem" data-el="download">Download JPEG</button>
             <button type="button" role="menuitem" data-el="refresh">Refresh</button>
             <button type="button" role="menuitem" data-el="exportDb">Export database</button>
@@ -2588,20 +2603,6 @@ const MODAL_HTML = `
       <div class="state" data-el="rivalsState" hidden></div>
     </section>
 
-    <section class="page" data-el="locationView" hidden>
-      <div class="state" data-el="locationLoader">Loading history…</div>
-      <div data-el="locationResults" hidden>
-        <div class="act-controls">
-          <div class="modes" data-el="locationModes" hidden></div>
-          <div data-el="locationFilters"></div>
-        </div>
-        <div class="panel location-panel">
-          <div data-el="locationExport"></div>
-          <div data-el="locationTable"></div>
-        </div>
-      </div>
-    </section>
-
     <section class="page" data-el="teamsView" hidden>
       <div class="act-controls">
         <div class="modes" data-el="teamModes">
@@ -2652,6 +2653,23 @@ const MODAL_HTML = `
     </section>
 
   </div>
+  <dialog class="location-dialog" data-el="locationView" aria-labelledby="locationTitle">
+    <div class="location-content">
+      <div class="jpeg-head">
+        <h2 id="locationTitle">Location</h2>
+        <button class="jpeg-close" type="button" data-el="locationClose" aria-label="Close Location">✕</button>
+      </div>
+      <div class="state" data-el="locationLoader">Loading history…</div>
+      <div data-el="locationResults" hidden>
+        <div class="location-controls">
+          <div class="modes" data-el="locationModes" hidden></div>
+          <div data-el="locationFilters"></div>
+        </div>
+        <div data-el="locationExport"></div>
+        <div data-el="locationTable"></div>
+      </div>
+    </div>
+  </dialog>
   <dialog class="jpeg-dialog" data-el="jpegDialog" aria-labelledby="jpegTitle">
     <div class="jpeg-content">
       <div class="jpeg-head">
@@ -3367,7 +3385,7 @@ const openModal = () => {
         tip.classList.add('on');
     };
 
-    const TAB_TITLES = { progress: 'Progress', history: 'History', activity: 'Activity', countries: 'Countries', rivals: 'Rivals', location: 'Location', teams: 'Teams' };
+    const TAB_TITLES = { progress: 'Progress', history: 'History', activity: 'Activity', countries: 'Countries', rivals: 'Rivals', teams: 'Teams' };
     const updateRail = () => {
         el.rail.textContent = `/${view.nick || 'stats'} \u00b7 ${TAB_TITLES[view.tab] || ''}`;
     };
@@ -3421,12 +3439,10 @@ const openModal = () => {
         if (tab == 'history' && view.empty) setChartState(emptyStateHtml());
         el.countryView.hidden = tab != 'countries';
         el.rivalsView.hidden = tab != 'rivals';
-        el.locationView.hidden = tab != 'location';
         el.teamsView.hidden = tab != 'teams';
         if (tab == 'activity') renderActivity();
         else if (tab == 'countries') renderCountries();
         else if (tab == 'rivals') renderRivals();
-        else if (tab == 'location') renderLocation();
         else if (tab == 'teams') renderTeams();
         else if (view.chart && view.range) requestAnimationFrame(() => applyRange(view.range));   // the chart was hidden and lost its size
         animateSection(tab, direction);
@@ -3854,7 +3870,7 @@ const openModal = () => {
 
     // Location: refresh
     const renderLocation = () => {
-        if (view.tab !== 'location' || !view.userId) return;
+        if (!el.locationView.open || !view.userId) return;
         if (sync.running || sync.error || view.historyPending) {
             el.locationResults.hidden = true;
             el.locationLoader.hidden = false;
@@ -4479,6 +4495,19 @@ const openModal = () => {
         setMenu(false);
         el.more.focus();
     };
+    el.openLocation.addEventListener('click', () => {
+        closeMenu();
+        el.locationView.showModal();
+        renderLocation();
+    });
+    el.locationClose.addEventListener('click', () => el.locationView.close());
+    el.locationView.addEventListener('click', event => {
+        if (event.target === el.locationView) el.locationView.close();
+    });
+    el.locationView.addEventListener('close', () => {
+        picker.open = false;
+        el.more.focus();
+    });
     el.refresh.addEventListener('click', () => {
         closeMenu();
         runSync(true);
@@ -4570,10 +4599,14 @@ const openModal = () => {
             closeMenu();
             return;
         }
-        if (e.key == 'Escape' && picker.open) {
+        if (el.locationView.open) {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
             e.stopPropagation();
-            picker.open = false;
-            pickerSummary.focus();
+            if (picker.open) {
+                picker.open = false;
+                pickerSummary.focus();
+            } else el.locationView.close();
             return;
         }
         if (e.key == 'Escape' && !el.countryMethodOverlay.hidden) {

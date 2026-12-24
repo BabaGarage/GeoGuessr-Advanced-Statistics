@@ -35,6 +35,10 @@ async function openStats(t, { games = [], userId = 'me', indexedDB = new IDBFact
         url: 'https://www.geoguessr.com/me/profile', runScripts: 'outside-only', pretendToBeVisual: true,
     });
     t.after(() => window.close());
+    // jsdom exposes dialog.open but does not implement modal methods yet.
+    const dialog = window.HTMLDialogElement.prototype;
+    dialog.showModal ??= function () { this.open = true; };
+    dialog.close ??= function () { this.open = false; this.dispatchEvent(new window.Event('close')); };
     const noop = () => {};
     const requests = [];
     let syncs = 0;

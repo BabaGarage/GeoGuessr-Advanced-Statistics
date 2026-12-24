@@ -4,7 +4,7 @@ const { openStats, game, waitFor } = require('./stats');
 
 async function location(t) {
     const stats = await openStats(t, { games: [game({ locationRounds: [{ countryCode: 'BR', score: 100 }] })] });
-    stats.$('[data-view=location]').click();
+    stats.$('[data-el=openLocation]').click();
     await waitFor(() => stats.$('[data-el=locationTable] tbody td'));
     return stats;
 }
@@ -14,7 +14,7 @@ test('Location permits wheel scrolling on table and country options while keepin
     const wheel = selector => $(selector).dispatchEvent(new window.WheelEvent('wheel', {
         deltaY: 100, bubbles: true, cancelable: true, composed: true,
     }));
-    assert.equal(wheel('[data-view=location]'), false);
+    assert.equal(wheel('[data-el=openLocation]'), false);
     assert.equal(wheel('[data-el=locationTable] tbody td'), true);
     $('[data-el=locationFilters] summary').click();
     assert.equal(wheel('[data-el=locationFilters] details label'), true);
@@ -32,6 +32,9 @@ test('Escape dismisses the country picker before closing STATS', async t => {
     assert.equal(root.host.isConnected, true);
     assert.equal(summary.parentElement.open, false);
     assert.equal(root.activeElement, summary);
+    escape();
+    assert.equal($('[data-el=locationView]').open, false);
+    assert.equal(root.host.isConnected, true);
     escape();
     assert.equal(root.host.isConnected, false);
 });

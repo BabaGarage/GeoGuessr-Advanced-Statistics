@@ -10,17 +10,18 @@ test('An old duel becomes a pinned map after loading and reopening STATS', async
         teams: [{ players: [{ playerId: 'me', guesses: [{ roundNumber: 1, score: 4277 }] }] }],
     };
     const first = await openStats(t, { games: [game()], duels: { game: duel } });
-    first.$('[data-view=location]').click();
+    first.$('[data-el=openLocation]').click();
     (await waitFor(() => first.$('[data-el=locationLoader] button'))).click();
     await waitFor(() => !first.$('[data-el=locationResults]').hidden);
 
     const { $, root, download } = await openStats(t, { indexedDB: first.indexedDB });
-    $('[data-view=location]').click();
+    $('[data-el=openLocation]').click();
     const link = await waitFor(() => $('[data-el=locationTable] a'));
     assert.equal(new URL(link.href).searchParams.get('pano'), panoId);
     assert.deepEqual(await download(), [{ ...panorama, panoId }]);
 
-    for (const tab of ['teams', 'rivals', 'countries', 'activity', 'history', 'progress', 'location']) {
+    $('[data-el=locationClose]').click();
+    for (const tab of ['teams', 'rivals', 'countries', 'activity', 'history', 'progress']) {
         $('[data-view=' + tab + ']').click();
         const pages = root.querySelectorAll('.page:not([hidden])');
         assert.equal(pages.length, 1);
@@ -36,7 +37,7 @@ test('A 10,000-round history limits rendered rows and filters across games', asy
         })),
     }));
     const { $, root, window } = await openStats(t, { games });
-    $('[data-view=location]').click();
+    $('[data-el=openLocation]').click();
     await waitFor(() => $('[data-el=locationTable] tbody tr'));
     assert.equal(root.querySelectorAll('[data-el=locationTable] tbody tr').length, 50);
     assert.match($('[data-el=locationExport]').textContent, /10000 rounds/);
@@ -48,7 +49,7 @@ test('A 10,000-round history limits rendered rows and filters across games', asy
 
 test('An empty history offers no export or history download', async t => {
     const { $ } = await openStats(t);
-    $('[data-view=location]').click();
+    $('[data-el=openLocation]').click();
     await waitFor(() => $('[data-el=locationResults]').hidden === false);
     assert.ok($('[data-el=locationExport] button')?.disabled);
     assert.ok($('[data-el=locationLoader]').hidden);

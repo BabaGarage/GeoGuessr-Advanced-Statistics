@@ -13,7 +13,7 @@ test('Export uses the complete filtered selection across pages, sorts and modes'
             : i === 51 ? point : { ...point, panoId: 'other' + i }],
     }));
     const { $, window, download } = await openStats(t, { games });
-    $('[data-view=location]').click();
+    $('[data-el=openLocation]').click();
     const bar = await waitFor(() => $('[data-el=locationExport] button')?.parentElement);
     assert.match(bar.textContent, /52 rounds · 51 unique locations/);
     const first = await download();
@@ -35,7 +35,7 @@ test('Export uses the complete filtered selection across pages, sorts and modes'
 
 test('Unpinned rounds are counted separately and cannot be downloaded', async t => {
     const { $ } = await openStats(t, { games: [game({ locationRounds: [{ ...point, panoId: null }] })] });
-    $('[data-view=location]').click();
+    $('[data-el=openLocation]').click();
     const button = await waitFor(() => $('[data-el=locationExport] button'));
     assert.match(button.parentElement.textContent, /1 round · 0 unique locations · 1 without panorama ID/);
     assert.ok(button.disabled);

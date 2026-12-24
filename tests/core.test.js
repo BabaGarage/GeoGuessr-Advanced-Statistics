@@ -2,12 +2,20 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { openStats, game, waitFor } = require('./stats');
 
-test('Location follows Rivals and hides results for unprocessed rated games', async t => {
+test('Location opens from More actions and hides results for unprocessed rated games', async t => {
     const { $ } = await openStats(t, { games: [game()] });
-    const button = $('[data-view=rivals] + [data-view=location]');
+    assert.equal($('[data-view=location]'), null);
+    $('[data-view=rivals]').click();
+    $('[data-el=more]').click();
+    const button = $('[data-el=actionMenu] [data-el=openLocation]');
     assert.equal(button?.textContent, 'Location');
     button.click();
-    assert.equal($('[data-el=locationView]').hidden, false);
+    assert.equal($('[data-el=actionMenu]').hidden, true);
+    assert.equal($('dialog[data-el=locationView]').open, true);
+    $('[data-el=locationClose]').click();
+    assert.equal($('[data-el=locationView]').open, false);
+    assert.equal($('[data-el=rivalsView]').hidden, false);
+    button.click();
     await waitFor(() => $('[data-el=locationLoader]').textContent.includes('0 / 1'));
     assert.equal($('[data-el=locationResults]').hidden, true);
 });
@@ -28,7 +36,7 @@ test('Metrics refresh keeps a real zero and omits missed guesses and non-solo ga
     ];
     const { $, indexedDB } = await openStats(t, { games, duels: { game: duel } });
     for (const find of [$, (await openStats(t, { indexedDB })).$]) {
-        find('[data-view=location]').click();
+        find('[data-el=openLocation]').click();
         const row = await waitFor(() => find('[data-el=locationTable] tbody tr'));
         assert.equal(row.parentElement.children.length, 1);
         assert.equal(row.cells[1].textContent.trim(), '0');

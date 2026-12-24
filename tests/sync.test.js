@@ -19,7 +19,7 @@ test('Fresh solo rounds appear once from the ordinary feed and survive a second 
     const duels = { new: duel, team: duel };
     const first = await openStats(t, { feed, duels });
     const check = async ({ $ }) => {
-        $('[data-view=location]').click();
+        $('[data-el=openLocation]').click();
         await waitFor(() => $('[data-el=locationTable] tbody td'));
         assert.equal($('[data-el=locationResults]').hidden, false);
         const body = $('[data-el=locationTable] tbody');
@@ -35,7 +35,7 @@ test('Fresh solo rounds appear once from the ordinary feed and survive a second 
 test('Refresh locks the visible export through a failed sync until a successful retry', async t => {
     const feed = { entries: [] };
     const { $, window } = await openStats(t, { games: [game({ locationRounds: [] })], feed, duels: { new: duel } });
-    $('[data-view=location]').click();
+    $('[data-el=openLocation]').click();
     await waitFor(() => $('[data-el=locationTable] tr'));
     const refresh = $('[data-el=refresh]');
     const fetch = window.fetch;
@@ -55,7 +55,7 @@ test('An opponent refresh also recovers a missing location with no additional re
     const { $, requests } = await openStats(t, {
         games: [game({ opponentsFetched: false })], duels: { game: duel },
     });
-    $('[data-view=location]').click();
+    $('[data-el=openLocation]').click();
     await waitFor(() => $('[data-el=locationTable] tbody td'));
     assert.match($('[data-el=locationTable]').textContent, /321/);
     assert.equal(requests.filter(url => url.endsWith('/duels/game')).length, 1);
@@ -64,7 +64,7 @@ test('An opponent refresh also recovers a missing location with no additional re
 test('A single truncated duel keeps the page pending and retry reuses its other games', async t => {
     const feed = { entries: [] };
     const { $, requests, window } = await openStats(t, { feed, duels: { good: duel, broken: duel } });
-    $('[data-view=location]').click();
+    $('[data-el=openLocation]').click();
     await waitFor(() => $('[data-el=locationTable] tr'));
     feed.entries.push(entry('broken'), entry('good'));
     const fetch = window.fetch;
@@ -107,7 +107,7 @@ test('A second tab sees pending history and reloads the completed snapshot on sy
         },
     });
     const { $ } = observer;
-    $('[data-view=location]').click();
+    $('[data-el=openLocation]').click();
     await waitFor(() => $('[data-el=locationTable] tr'));
 
     let release;

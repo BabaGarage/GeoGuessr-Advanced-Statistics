@@ -8,7 +8,7 @@ const duel = {
 };
 
 async function showLoader(stats) {
-    stats.$('[data-view=location]').click();
+    stats.$('[data-el=openLocation]').click();
     await waitFor(() => stats.$('[data-el=locationLoader]').textContent.includes('games processed'));
     const button = stats.$('[data-el=locationLoader] button');
     assert.ok(button);
@@ -75,7 +75,7 @@ test('Missing guesses in an incomplete replay require a retry, unlike an explici
     assert.equal(stats.$('[data-el=locationResults]').hidden, true);
 });
 
-test('Switching tabs during a download keeps the last completed count', async t => {
+test('Reopening Location during a download keeps the last completed count', async t => {
     const stats = await openStats(t, {
         games: [game({ gameId: 'old', time: new Date(2023, 0) }), game()],
         duels: { old: duel, game: duel },
@@ -83,8 +83,8 @@ test('Switching tabs during a download keeps the last completed count', async t 
     (await showLoader(stats)).click();
     const progress = () => stats.$('[data-el=locationLoader]').textContent;
     await waitFor(() => progress().includes('1 / 2'));
-    stats.$('[data-view=rivals]').click();
-    stats.$('[data-view=location]').click();
+    stats.$('[data-el=locationClose]').click();
+    stats.$('[data-el=openLocation]').click();
     const count = progress();
     await waitFor(() => !stats.$('[data-el=locationResults]').hidden);
     assert.match(count, /1 \/ 2/);

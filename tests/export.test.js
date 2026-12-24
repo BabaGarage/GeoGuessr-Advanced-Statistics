@@ -7,7 +7,7 @@ const round = { ...point, score: 100, countryCode: 'BR', roundNumber: 1 };
 
 async function download(t, games) {
     const { $, download: save } = await openStats(t, { games });
-    $('[data-view=location]').click();
+    $('[data-el=openLocation]').click();
     await waitFor(() => $('[data-el=locationTable] tbody tr'));
     const button = $('[data-el=locationExport] button');
     assert.ok(button, 'Export JSON action is available');
