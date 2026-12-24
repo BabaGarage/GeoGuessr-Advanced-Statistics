@@ -2203,6 +2203,47 @@ em.panel-note { margin-left: .8cqw; }
 
 
 /* ---- Location filter styles ---- */
+[data-el="locationFilters"] {
+    display: flex; align-items: center; gap: .75cqw; margin-left: auto;
+    font-size: 1cqw; font-weight: 800; color: white;
+}
+[data-el="locationFilters"] :is(button, summary) {
+    background: var(--ink); color: var(--lime); border-radius: 2cqw; padding: 0 1.15cqw;
+    cursor: pointer; font: inherit; line-height: 2.5cqw;
+}
+[data-el="locationFilters"] details { position: relative; margin-right: .6cqw; }
+[data-el="locationFilters"] section {
+    position: absolute; top: 3cqw; width: 23cqw; padding: .8cqw; background: var(--ink);
+    box-shadow: 0 1cqw 2cqw #14072c55; border-radius: 1cqw;
+}
+[data-el="locationFilters"] section div { max-height: 26cqw; overflow-y: auto; margin-top: .5cqw; }
+[data-el="locationFilters"] label { display: flex; align-items: center; padding: .55cqw; cursor: pointer; }
+[data-el="locationFilters"] label:hover { background: #ffffff19; }
+[data-el="locationFilters"] label b { margin-left: auto; color: var(--lime); }
+[data-el="locationFilters"] input[type="checkbox"] { margin: 0 .7cqw 0 0; accent-color: var(--lime); }
+[data-el="locationFilters"] input:is([type="search"], [type="number"]) {
+    width: 100%; background: var(--cream); color: var(--ink); height: 2.35cqw;
+    border-radius: .6cqw; border: 0; padding: 0 .6cqw; font: inherit;
+}
+[data-el="locationFilters"] input[type="number"] { width: 5.3cqw; }
+.location-slider { width: 13cqw; height: 2cqw; position: relative; display: flex; align-items: center; }
+.location-slider::before {
+    content: ''; width: 100%; height: .4cqw; border-radius: 1cqw;
+    background: linear-gradient(to right, #fff5 var(--from), var(--lime) var(--from) var(--to), #fff5 var(--to));
+}
+.location-slider input {
+    position: absolute; width: 100%; margin: 0; appearance: none; background: transparent; pointer-events: none;
+}
+.location-slider input::-webkit-slider-thumb {
+    appearance: none; pointer-events: auto; cursor: grab; background: var(--ink); border: .2cqw solid var(--lime);
+    width: 1.25cqw; height: 1.25cqw; border-radius: 50%;
+}
+.location-slider input::-moz-range-thumb {
+    pointer-events: auto; cursor: grab; background: var(--ink); border: .2cqw solid var(--lime);
+    width: 1cqw; height: 1cqw; border-radius: 50%;
+}
+.location-slider input:focus { z-index: 1; }
+
 
 
 /* ---- Location table styles ---- */
@@ -3529,7 +3570,137 @@ const openModal = () => {
     };
 
     // Location: filters
-    const filterLocationRounds = rounds => rounds.filter(row => view.mode === 'overall' || row.gameMode === view.mode);
+    const defaultLocationFilters = () => ({ min: 0, max: 5000, countries: [] });
+    let locationFilters = defaultLocationFilters();
+    let locationFilterKey;
+    const restoreLocationFilters = () => {
+        const key = 'locationFilters:' + view.userId;
+        if (key === locationFilterKey) return;
+        locationFilterKey = key;
+        locationFilters = defaultLocationFilters();
+        try {
+            const saved = JSON.parse(localStorage.getItem(key));
+            if (saved && Number.isInteger(saved.min) && Number.isInteger(saved.max) &&
+                0 <= saved.min && saved.min <= saved.max && saved.max <= 5000 &&
+                Array.isArray(saved.countries) && saved.countries.every(code => /^[A-Z]{2}$/.test(code))) {
+                locationFilters = saved;
+            }
+        } catch { /* Storage is optional. */ }
+        syncScoreControls();
+    };
+    const applyLocationFilters = () => {
+        try {
+            localStorage.setItem(locationFilterKey, JSON.stringify(locationFilters));
+        } catch { /* Keep filters available during this session. */ }
+        renderLocation();
+    };
+
+    el.locationFilters.innerHTML = `
+        <details>
+          <summary>Country</summary>
+          <section>
+            <input type="search" aria-label="Search countries" placeholder="Search countries">
+            <div></div>
+          </section>
+        </details>
+        <span>Score</span>
+        <input type="number" aria-label="Minimum score" data-bound="min" min="0" max="5000">
+        <div class="location-slider">
+          <input type="range" aria-label="Minimum score slider" data-bound="min" min="0" max="5000">
+          <input type="range" aria-label="Maximum score slider" data-bound="max" min="0" max="5000">
+        </div>
+        <input type="number" aria-label="Maximum score" data-bound="max" min="0" max="5000">
+        <button type="button">Reset filters</button>`;
+    const scoreControls = el.locationFilters.querySelectorAll('[data-bound]');
+    const syncScoreControls = () => {
+        for (const input of scoreControls) input.value = locationFilters[input.dataset.bound];
+        const slider = el.locationFilters.querySelector('.location-slider');
+        slider.style.setProperty('--from', locationFilters.min / 50 + '%');
+        slider.style.setProperty('--to', locationFilters.max / 50 + '%');
+    };
+    for (const input of scoreControls) {
+        const bound = input.dataset.bound;
+        const update = () => {
+            const score = Math.round(input.valueAsNumber);
+            if (!Number.isFinite(score)) return syncScoreControls();
+            locationFilters[bound] = bound === 'min'
+                ? Math.max(0, Math.min(score, locationFilters.max))
+                : Math.min(5000, Math.max(score, locationFilters.min));
+            syncScoreControls();
+            applyLocationFilters();
+        };
+        input.addEventListener('input', () => {
+            // Let the user finish typing a multi-digit value before clamping.
+            if (input.type === 'number' && (!input.validity.valid || !input.value ||
+                (bound === 'min' ? input.valueAsNumber > locationFilters.max : input.valueAsNumber < locationFilters.min))) return;
+            update();
+        });
+        input.addEventListener('change', update);
+        input.addEventListener('blur', syncScoreControls);
+    }
+    const picker = el.locationFilters.querySelector('details');
+    const countrySearch = picker.querySelector('input');
+    const countryList = picker.querySelector('div');
+    const pickerSummary = picker.querySelector('summary');
+    const searchCountries = () => {
+        const query = countrySearch.value.trim().toLowerCase();
+        for (const label of countryList.children) label.hidden = !label.dataset.search.includes(query);
+    };
+    countrySearch.addEventListener('input', searchCountries);
+    picker.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            event.stopPropagation();
+            picker.open = false;
+            pickerSummary.focus();
+        }
+    });
+    host.shadowRoot.addEventListener('click', event => {
+        if (!picker.contains(event.target)) picker.open = false;
+    });
+    countryList.addEventListener('change', () => {
+        locationFilters.countries = [...countryList.querySelectorAll(':checked')].map(input => input.value);
+        applyLocationFilters();
+    });
+
+    el.locationFilters.querySelector('button').addEventListener('click', () => {
+        locationFilters = defaultLocationFilters();
+        countrySearch.value = '';
+        searchCountries();
+        syncScoreControls();
+        applyLocationFilters();
+    });
+
+    const getLocationCountryOptions = rounds => {
+        const codes = new Set(locationFilters.countries);
+        for (const row of rounds) if (row.countryCode) codes.add(row.countryCode);
+        return [...codes].map(code => ({ code, name: countryNameFor(code) }))
+            .sort((a, b) => a.name.localeCompare(b.name));
+    };
+
+    const filterLocationRounds = rounds => {
+        restoreLocationFilters();
+        const { min, max, countries } = locationFilters;
+        const matching = rounds.filter(row => (view.mode === 'overall' || row.gameMode === view.mode)
+            && Number.isFinite(row.score) && row.score >= min && row.score <= max);
+        const counts = new Map();
+        for (const row of matching) counts.set(row.countryCode, (counts.get(row.countryCode) || 0) + 1);
+        const options = getLocationCountryOptions(rounds);
+        if (options.length !== countryList.children.length ||
+            options.some(({ code }, i) => countryList.children[i].firstElementChild.value !== code)) {
+            countryList.innerHTML = options.map(({ code, name }) => `
+                <label data-search="${escapeHtml((name + ' ' + code).toLowerCase())}">
+                    <input type="checkbox" value="${escapeHtml(code)}">${flagForCountry(code)}${escapeHtml(name)}<b></b>
+                </label>`).join('');
+            searchCountries();
+        }
+        for (const label of countryList.children) {
+            const input = label.firstElementChild;
+            input.checked = countries.includes(input.value);
+            label.lastElementChild.textContent = counts.get(input.value) || 0;
+        }
+        pickerSummary.textContent = countries.length ? 'Country (' + countries.length + ')' : 'Country';
+        return countries.length ? matching.filter(row => countries.includes(row.countryCode)) : matching;
+    };
 
     // Location: table
     const renderLocationTable = rows => {
