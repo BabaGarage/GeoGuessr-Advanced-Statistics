@@ -2256,6 +2256,16 @@ em.panel-note { margin-left: .8cqw; }
 
 
 /* ---- Location export styles ---- */
+[data-el="locationExport"] {
+    display: flex; align-items: center; justify-content: space-between; flex: none;
+    min-height: 3cqw; font-size: 1cqw; color: white;
+}
+[data-el="locationExport"] button {
+    margin-left: auto; border: 0; border-radius: 2cqw; padding: .5cqw 1cqw;
+    font: inherit; font-weight: 800; background: #e0ff65; color: #201636; cursor: pointer;
+}
+[data-el="locationExport"] button:disabled { opacity: .45; cursor: default; }
+[data-el="locationExport"] button:enabled:hover { background: white; }
 
 
 /* ---- Rivals page ---- */
@@ -3780,10 +3790,43 @@ const openModal = () => {
     };
 
     // Location: export
+    const prepareLocationExport = rows => {
+        const worst = new Map();
+        let missingPanoId = 0;
+        for (const row of rows) {
+            if (!row.panoId) {
+                missingPanoId++;
+                continue;
+            }
+            if (!Number.isFinite(row.lat) || !Number.isFinite(row.lng)) continue;
+            const prev = worst.get(row.panoId);
+            if (!prev || row.score < prev.score || (row.score === prev.score && row.time > prev.time)) {
+                worst.set(row.panoId, row);
+            }
+        }
+        const points = Array.from(worst.values(), ({ lat, lng, panoId, heading, pitch, zoom }) =>
+            ({ lat, lng, panoId, heading, pitch, zoom }));
+        return { points, missingPanoId };
+    };
+
+    const downloadLocationJson = points => {
+        const name = 'Solo Ranked Duels ' + dayKey(new Date());
+        const json = JSON.stringify({ name, customCoordinates: points });
+        saveFile(new Blob([json], { type: 'application/json' }), 'geoguessr-locations-' + dayKey(new Date()) + '.json');
+    };
+
+    const renderLocationExport = rows => {
+        const { points } = prepareLocationExport(rows);
+        el.locationExport.innerHTML = '<button type="button">Export JSON</button>';
+        const button = el.locationExport.querySelector('button');
+        button.disabled = !points.length;
+        button.onclick = () => downloadLocationJson(points);
+    };
 
 
     // Location: selection
     const renderLocationSelection = rows => {
+        renderLocationExport(rows);
         renderLocationTable(rows);
     };
 
